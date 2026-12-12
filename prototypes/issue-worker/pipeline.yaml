@@ -16,8 +16,8 @@ inputs:
 
 agents:
   claude:
-    # FRICTION: profile commands take no ${{ }}, so the mock must be on PATH.
-    # The fixture harness prepends prototypes/issue-worker/bin to PATH.
+    # DECIDED: the black-box acceptance harness puts bin/ first on PATH, so the
+    # mock is named exactly as `claude` would be.
     cmd: ["mock-claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}"]
     resume_cmd: ["mock-claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}", "--resume", "{{session_id}}"]
     prompt_via: stdin
@@ -85,9 +85,6 @@ stages:
       stages:
         - id: comment_needs_human
           type: deterministic
-          # FRICTION: pick_issue always ran if anything after it triggered, but
-          # pick_issue itself can't report needs-human, so this is safe. The
-          # author still has to reason about which stages may have run.
           run: >-
             comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
             "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
@@ -97,27 +94,23 @@ stages:
       stages:
         - id: comment_error
           type: deterministic
-          # FRICTION: pick_issue may itself be the trigger (exit_code -> output: null),
-          # so the hook has to guard before touching .output.number.
+          # pick_issue may itself be the trigger (output: null): ?. guards the null.
           if: 'stages.pick_issue.output?.number != nil'
           run: >-
             comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
             "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
-        - id: stop_on_quota         # ...but a quota/CLI failure does (control replaces `then`)
+        - id: stop_on_systemic      # ...but a systemic failure does (control replaces `then`)
           type: control
-          if: 'trigger.reason in ["fatal_pattern", "cli_error"]'
+          if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
           action: abort
-          message: "Agent unavailable: ${{ trigger.message }}"
+          message: "Cannot continue: ${{ trigger.stage_id }} failed: ${{ trigger.message }}"
 
     finally:
       stages:
         - id: remove_worktree
           type: deterministic
-          # FRICTION: create_worktree is absent after a break or an early error.
-          # Which spelling is right under the strict-access AST patch?
-          #   stages?.create_worktree?.status == "completed"     (?. on a map key)
-          #   "create_worktree" in stages                          (membership)
-          if: 'stages?.create_worktree?.status == "completed"'
+          # DECIDED: a missing key is always an error; `in` tests membership.
+          if: '"create_worktree" in stages && stages.create_worktree.status == "completed"'
           run: remove-worktree "${{ stages.create_worktree.output.path }}"
 
   # Treat hitting the cap as failure (ADR 0002: the cap itself is a clean exit).
@@ -138,10 +131,6 @@ finally:
   stages:
     - id: summary
       type: deterministic
-      # FRICTION: an abort (stop_on_quota, cap_reached) skips notify_failure
-      # (ADR 0002), and trigger is null here after an abort, so the only place
-      # the quota message survives is the loop's own result message.
-      run: >-
-        notify "issue-worker finished: run=${{ run.status }}
-        loop=${{ stages?.process_queue?.output?.exit ?? "not reached" }}
-        ${{ stages?.process_queue?.message ?? "" }}"
+      # DECIDED: in the pipeline's finally, run.status / run.message carry the
+      # outcome decided so far (an abort skips notify_failure, ADR 0002).
+      run: notify "issue-worker ${{ run.status }}: ${{ run.message }}"
