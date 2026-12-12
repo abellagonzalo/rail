@@ -21,6 +21,12 @@ const (
 	// finishAfterSignal waits for the run's cancellation, then completes:
 	// a stage that finished while the interrupt was being received.
 	finishAfterSignal = "finishAfterSignal"
+	// failAfterSignal waits for the run's cancellation, then fails on its
+	// own (not stopped by rail).
+	failAfterSignal = "failAfterSignal"
+	// awaitReceived completes once rail has received the interrupt: a
+	// stage that is not stopped by it.
+	awaitReceived = "awaitReceived"
 )
 
 // sigRunner plays stages that receive interrupts. A stage listed in
@@ -33,6 +39,7 @@ type sigRunner struct {
 	results   map[string]engine.StageResult
 	requests  []engine.Request
 	sigs      chan string
+	received  chan struct{} // one per interrupt_received event
 }
 
 func (r *sigRunner) Run(ctx context.Context, req engine.Request) engine.StageResult {
@@ -66,6 +73,12 @@ func (r *sigRunner) Run(ctx context.Context, req engine.Request) engine.StageRes
 	case finishAfterSignal:
 		<-ctx.Done()
 		return completed("done")
+	case failAfterSignal:
+		<-ctx.Done()
+		return failed(1, "boom")
+	case awaitReceived:
+		<-r.received
+		return completed(nil)
 	}
 	if res, ok := r.results[req.StageID]; ok {
 		return res
@@ -85,7 +98,12 @@ func (r *sigRunner) ran(id string) *engine.Request {
 func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcome, harness) {
 	t.Helper()
 	r.sigs = make(chan string, 8)
-	h := harness{store: &fakeStore{}}
+	r.received = make(chan struct{}, 8)
+	h := harness{store: &fakeStore{onEvent: func(e engine.Event) {
+		if e.Type == engine.EventInterruptReceived {
+			r.received <- struct{}{}
+		}
+	}}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
 		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
@@ -188,7 +206,8 @@ func TestFinallyStageRunsToCompletionAfterFirstInterrupt(t *testing.T) {
 	// stage there would block for ever, so it finishes after a signal.
 	p := demo(shellStage("a", "true"))
 	p.Finally = hook("", shellStage("cleanup", "true"), shellStage("after", "true"))
-	r := &sigRunner{signals: map[string][]string{"cleanup": {"SIGHUP"}}}
+	r := &sigRunner{behaviour: map[string]string{"cleanup": awaitReceived},
+		signals: map[string][]string{"cleanup": {"SIGHUP"}}}
 	out, h := runSignals(t, p, r)
 	expectOutcome(t, out, engine.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
@@ -268,7 +287,8 @@ func TestInterruptDuringLoopOnErrorSkipsTheRestAndThen(t *testing.T) {
 func TestInterruptDuringLoopFinallyStartsNoFurtherIteration(t *testing.T) {
 	l := loopStage("q", 5, shellStage("work", "true"))
 	l.Finally = hook("", shellStage("remove", "true"))
-	r := &sigRunner{signals: map[string][]string{"remove": {"SIGINT"}}}
+	r := &sigRunner{behaviour: map[string]string{"remove": awaitReceived},
+		signals: map[string][]string{"remove": {"SIGINT"}}}
 	out, h := runSignals(t, demo(l), r)
 
 	expectOutcome(t, out, engine.RunInterrupted, 130)
@@ -299,4 +319,17 @@ func TestTimeoutStopsAreEmittedBeforeStageFinished(t *testing.T) {
 	))
 	assertEqual(t, "a", finalResult(t, h, "a"),
 		`{"status":"error","message":"timed out after 1s","output":null,"session_id":null,"reason":"timeout"} exit_code=null`)
+}
+
+func TestHookSkippedByInterruptIsNotTriggered(t *testing.T) {
+	p := demo(shellStage("a", "false"))
+	p.OnError = hook("", shellStage("notify", "true"))
+	r := &sigRunner{behaviour: map[string]string{"a": failAfterSignal}, signals: map[string][]string{"a": {"SIGINT"}}}
+	out, h := runSignals(t, p, r)
+	expectOutcome(t, out, engine.RunInterrupted, 130)
+	assertEqual(t, "trace", trace(t, h), lines(
+		"interrupt SIGINT #1",
+		"a error(exit_code)",
+		"run interrupted 130",
+	))
 }

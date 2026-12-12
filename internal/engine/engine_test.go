@@ -38,8 +38,9 @@ func (r *fakeRunner) Run(_ context.Context, req engine.Request) engine.StageResu
 // fakeStore keeps each saved state as its indented JSON, the form the real
 // store writes, so later mutation by the engine cannot alter a snapshot.
 type fakeStore struct {
-	states []string
-	events []engine.Event
+	states  []string
+	events  []engine.Event
+	onEvent func(engine.Event) // optional
 }
 
 func (s *fakeStore) SaveState(st engine.State) error {
@@ -53,6 +54,9 @@ func (s *fakeStore) SaveState(st engine.State) error {
 
 func (s *fakeStore) AppendEvent(e engine.Event) error {
 	s.events = append(s.events, e)
+	if s.onEvent != nil {
+		s.onEvent(e)
+	}
 	return nil
 }
 

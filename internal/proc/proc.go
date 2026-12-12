@@ -107,45 +107,55 @@ wait:
 }
 
 // supervise waits for the leader to exit, running the stop sequence when
-// ctx ends or force closes, and returns the steps it took.
+// ctx ends or force closes, and returns the steps it took. A leader that
+// has already exited is never signalled (§7.2).
 func (p Proc) supervise(ctx context.Context, force <-chan struct{}, pid int, exited <-chan struct{}) []runner.Stop {
 	var stops []runner.Stop
-	signal := func(sig syscall.Signal, step, cause string) {
+	// signal sends sig to the group unless the leader has exited, and
+	// reports whether it did.
+	signal := func(sig syscall.Signal, step, cause string) bool {
+		select {
+		case <-exited:
+			return false
+		default:
+		}
 		_ = syscall.Kill(-pid, sig)
 		stops = append(stops, runner.Stop{Step: step, Cause: cause})
+		return true
 	}
+	kill := func(cause string) []runner.Stop {
+		signal(syscall.SIGKILL, runner.StepSIGKILL, cause)
+		<-exited
+		return stops
+	}
+
 	select {
 	case <-exited:
 		return nil
 	case <-force:
-		signal(syscall.SIGKILL, runner.StepSIGKILL, runner.CauseInterrupt)
-		<-exited
-		return stops
+		return kill(runner.CauseInterrupt)
 	case <-ctx.Done():
 	}
-
+	select {
+	case <-force: // a second interrupt already arrived
+		return kill(runner.CauseInterrupt)
+	default:
+	}
 	cause := runner.CauseInterrupt
 	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
 		cause = runner.CauseTimeout
 	}
-	select {
-	case <-force: // a second interrupt already arrived
-		signal(syscall.SIGKILL, runner.StepSIGKILL, runner.CauseInterrupt)
-		<-exited
-		return stops
-	default:
+	if !signal(syscall.SIGTERM, runner.StepSIGTERM, cause) {
+		return nil
 	}
-	signal(syscall.SIGTERM, runner.StepSIGTERM, cause)
 	timer := time.NewTimer(p.grace)
 	defer timer.Stop()
 	select {
 	case <-exited:
 		return stops
 	case <-force:
-		signal(syscall.SIGKILL, runner.StepSIGKILL, runner.CauseInterrupt)
+		return kill(runner.CauseInterrupt)
 	case <-timer.C:
-		signal(syscall.SIGKILL, runner.StepSIGKILL, cause)
+		return kill(cause)
 	}
-	<-exited
-	return stops
 }
