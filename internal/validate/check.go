@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -247,7 +248,7 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 		fail := func(code, format string, args ...any) { c.fail(p, code, f.Path, format, args...) }
 		keyOK := func(root string, allowed []string) {
 			switch {
-			case len(r.Keys) > 0 && !contains(allowed, r.Keys[0]):
+			case len(r.Keys) > 0 && !slices.Contains(allowed, r.Keys[0]):
 				fail("unknown-key", "%s has no key %q (allowed: %s)", root, r.Keys[0], strings.Join(allowed, ", "))
 			case len(r.Keys) == 0 && r.Dynamic:
 				fail("unknown-key", "%s needs a literal key", root)
@@ -298,7 +299,7 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 		return
 	}
 	switch {
-	case len(r.Keys) > 1 && !contains(resultKeys, r.Keys[1]):
+	case len(r.Keys) > 1 && !slices.Contains(resultKeys, r.Keys[1]):
 		fail("unknown-key", "stages.%s has no key %q (allowed: %s)", id, r.Keys[1], strings.Join(resultKeys, ", "))
 	case len(r.Keys) == 1 && r.Dynamic:
 		fail("unknown-key", "stages.%s needs a literal key", id)
@@ -307,7 +308,7 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	case never:
 		fail("stage-never-present", "stages.%s is never present here", id)
 	case maybe:
-		if !contains(guards, id) {
+		if !slices.Contains(guards, id) {
 			fail("unguarded-maybe-present", "stages.%s may not have run here; guard the read with %q in stages", id, id)
 		}
 	}
@@ -400,13 +401,4 @@ func leaves(ve *jsonschema.ValidationError, out *[]string) {
 
 func oneLine(err error) error {
 	return fmt.Errorf("%s", strings.Join(strings.Fields(err.Error()), " "))
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
