@@ -28,6 +28,18 @@ func RandomSuffix() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
+// RunDir is the directory of a run, <state-dir>/runs/<run_id>/ (§8.1).
+func RunDir(stateDir, runID string) string {
+	return filepath.Join(stateDir, "runs", runID)
+}
+
+// StateFile is the path of a run's state.json.
+func StateFile(stateDir, runID string) string {
+	return filepath.Join(RunDir(stateDir, runID), stateFileName)
+}
+
+const stateFileName = "state.json"
+
 // Store is one run's directory, <state-dir>/runs/<run_id>/.
 type Store struct {
 	dir    string
@@ -40,11 +52,10 @@ var _ engine.Store = (*Store)(nil)
 // pipeline file into it and opens the event log. It fails if the run
 // directory already exists.
 func Create(stateDir, runID string, pipelineFile []byte) (*Store, error) {
-	runs := filepath.Join(stateDir, "runs")
-	if err := os.MkdirAll(runs, 0o755); err != nil {
+	dir := RunDir(stateDir, runID)
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(runs, runID)
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -89,7 +100,7 @@ func (s *Store) SaveState(st engine.State) error {
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(s.dir, "state.json"))
+	return os.Rename(tmp.Name(), filepath.Join(s.dir, stateFileName))
 }
 
 // AppendEvent appends one line to events.jsonl.

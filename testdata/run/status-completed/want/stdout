@@ -1,0 +1,9 @@
+run 20261212T143005Z-a1b2c3 loop-next-iteration
+status completed (exit 0)
+started 2026-12-12T14:30:05.123Z
+duration 3100ms
+stage process completed exit=max_iterations
+  iteration 1 end
+  iteration 2 next_iteration
+  iteration 3 end
+stage after completed

@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 interrupt
+status interrupted (exit 130)
+started 2026-12-12T14:30:05.123Z
+duration 800ms
+stage work error (interrupted)
+stage summary [finally] completed

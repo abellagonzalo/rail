@@ -1,0 +1,8 @@
+run 20261212T143005Z-a1b2c3 loop-hook-failure
+status failed (exit 1)
+started 2026-12-12T14:30:05.123Z
+duration 2000ms
+stage process error (hook_failed) exit=abort
+  iteration 1 abort trigger=implement error
+stage notify_failure [on_error] completed
+stage summary [finally] completed

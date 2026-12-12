@@ -62,6 +62,7 @@ func notifyInterrupts() (names <-chan string, stop func()) {
 const usage = `usage:
   rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]
   rail validate <pipeline.yaml> [--json]
+  rail status <run_id> [--state-dir <dir>] [--json]
 `
 
 // errUsage marks errors that print the usage text.
@@ -80,6 +81,8 @@ func Main(args []string, env []string, stdio Stdio) int {
 		return runCommand(args[1:], env, stdio)
 	case "validate":
 		return validateCommand(args[1:], stdio)
+	case "status":
+		return statusCommand(args[1:], stdio)
 	default:
 		return usageError(stdio, fmt.Sprintf("unknown command %q", args[0]))
 	}
