@@ -72,8 +72,8 @@ type run struct {
 	loopIDs []string // stages present from the current iteration (§4.3)
 }
 
-// scope is where a stage list runs.
-type scope struct {
+// placement is where a stage list runs: in or out of the loop, in or out of a hook.
+type placement struct {
 	iteration int    // 0 outside the loop
 	hook      string // "" outside hooks
 }
@@ -130,7 +130,7 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	}
 
 	p := cfg.Pipeline
-	end, err := r.runList(ctx, p.Stages, scope{})
+	end, err := r.runList(ctx, p.Stages, placement{})
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -141,25 +141,21 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	case endStop:
 		trig := end.trigger
 		r.state.Trigger = &trig
-		hook, name := p.OnError, pipeline.HookOnError
-		status = RunFailed
+		status, message = RunFailed, trig.Message
 		if trig.Status == StatusNeedsHuman {
-			hook, name, status = p.OnNeedsHuman, pipeline.HookOnNeedsHuman, RunNeedsHuman
+			status = RunNeedsHuman
 		}
-		message = trig.Message
-		r.context["trigger"] = triggerValue(trig)
-		hEnd, err := r.runHook(ctx, hook, name, levelPipeline, scope{}, &trig.StageID)
+		_, hookEnd, err := r.runTriggeredHook(ctx, p.OnError, p.OnNeedsHuman, levelPipeline, placement{}, trig)
 		if err != nil {
 			return Outcome{}, err
 		}
-		delete(r.context, "trigger")
-		if hEnd.kind == endStop { // a pipeline hook failure fires nothing
-			status, message = RunFailed, hEnd.trigger.Message
+		if hookEnd.kind == endStop { // a pipeline hook failure fires nothing
+			status, message = RunFailed, hookEnd.trigger.Message
 		}
 	}
 
 	r.context["run"] = map[string]any{"status": status, "message": message}
-	failed, err := r.runFinally(ctx, p.Finally, levelPipeline, scope{})
+	failed, err := r.runFinally(ctx, p.Finally, levelPipeline, placement{})
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -170,7 +166,7 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 }
 
 // runList runs a stage list in order until a stage stops it (§5.2).
-func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc scope) (listEnd, error) {
+func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc placement) (listEnd, error) {
 	for _, st := range stages {
 		res, action, err := r.runStage(ctx, st, sc)
 		if err != nil {
@@ -188,19 +184,32 @@ func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc scope) (l
 
 // runHook runs an on_error or on_needs_human hook. A hook with no stages
 // runs nothing and emits nothing.
-func (r *run) runHook(ctx context.Context, h *pipeline.Hook, name, level string, sc scope, triggerID *string) (listEnd, error) {
+func (r *run) runHook(ctx context.Context, h *pipeline.Hook, name, level string, sc placement, triggerID *string) (listEnd, error) {
 	if h == nil || len(h.Stages) == 0 {
 		return listEnd{kind: endDone}, nil
 	}
 	if err := r.emitHookTriggered(level, name, sc, triggerID); err != nil {
 		return listEnd{}, err
 	}
-	return r.runList(ctx, h.Stages, scope{iteration: sc.iteration, hook: name})
+	return r.runList(ctx, h.Stages, placement{iteration: sc.iteration, hook: name})
+}
+
+// runTriggeredHook runs onError or onNeedsHuman, whichever the trigger's
+// status selects, with `trigger` in the context. It returns the hook it chose.
+func (r *run) runTriggeredHook(ctx context.Context, onError, onNeedsHuman *pipeline.Hook, level string, sc placement, t Trigger) (*pipeline.Hook, listEnd, error) {
+	hook, name := onError, pipeline.HookOnError
+	if t.Status == StatusNeedsHuman {
+		hook, name = onNeedsHuman, pipeline.HookOnNeedsHuman
+	}
+	r.context["trigger"] = triggerValue(t)
+	defer delete(r.context, "trigger")
+	end, err := r.runHook(ctx, hook, name, level, sc, &t.StageID)
+	return hook, end, err
 }
 
 // runFinally runs every stage of a finally hook, best-effort (§5.6), and
 // reports whether any of them failed.
-func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc scope) (bool, error) {
+func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc placement) (bool, error) {
 	if h == nil || len(h.Stages) == 0 {
 		return false, nil
 	}
@@ -209,7 +218,7 @@ func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc
 	}
 	failed := false
 	for _, st := range h.Stages {
-		res, _, err := r.runStage(ctx, st, scope{iteration: sc.iteration, hook: pipeline.HookFinally})
+		res, _, err := r.runStage(ctx, st, placement{iteration: sc.iteration, hook: pipeline.HookFinally})
 		if err != nil {
 			return false, err
 		}
@@ -220,7 +229,7 @@ func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc
 	return failed, nil
 }
 
-func (r *run) emitHookTriggered(level, name string, sc scope, triggerID *string) error {
+func (r *run) emitHookTriggered(level, name string, sc placement, triggerID *string) error {
 	var trig any
 	if triggerID != nil {
 		trig = *triggerID
@@ -230,11 +239,10 @@ func (r *run) emitHookTriggered(level, name string, sc scope, triggerID *string)
 		Field{"trigger_stage_id", trig})
 }
 
-// records is the record list a stage of scope sc is appended to.
-func (r *run) records(sc scope) *[]StageRecord {
+// records is the record list a stage at sc is appended to.
+func (r *run) records(sc placement) *[]StageRecord {
 	if sc.iteration > 0 {
-		its := r.state.Stages[r.loopIdx].Iterations
-		return &its[len(its)-1].Stages
+		return &r.currentIteration().Stages
 	}
 	return &r.state.Stages
 }
@@ -242,7 +250,7 @@ func (r *run) records(sc scope) *[]StageRecord {
 // runStage runs one stage and records it. action is set when the stage
 // ends its list through control: a fired control stage's action, or abort
 // for a loop that a control abort ended.
-func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc scope) (res StageResult, action string, err error) {
+func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (res StageResult, action string, err error) {
 	startedAt := r.ports.Clock.Now()
 	rec := StageRecord{ID: st.ID, StartedAt: FormatTime(startedAt)}
 	if sc.hook != "" {
@@ -297,7 +305,7 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc scope) (res St
 
 // execute evaluates the stage's `if`, renders its templated fields and
 // runs it (§5.2 steps 1–3). fired is set when a control stage fired.
-func (r *run) execute(ctx context.Context, st pipeline.Stage, sc scope) (res StageResult, fired bool) {
+func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res StageResult, fired bool) {
 	if ok, res := r.predicate(st); !ok {
 		return res, false
 	}
@@ -344,11 +352,11 @@ func (r *run) predicate(st pipeline.Stage) (ok bool, res StageResult) {
 	if st.If == "" {
 		return true, res
 	}
-	run, err := expr.EvalBool(st.If, r.context)
+	holds, err := expr.EvalBool(st.If, r.context)
 	if err != nil {
 		return false, failure(ReasonPredicate, "if: "+err.Error())
 	}
-	if !run {
+	if !holds {
 		return false, StageResult{Result: Result{Status: StatusSkipped}}
 	}
 	return true, res
@@ -387,7 +395,7 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 		if err := r.emit(startedAt, EventIterationStarted, Field{"loop_id", st.ID}, Field{"iteration", iterations}); err != nil {
 			return StageResult{}, "", err
 		}
-		sc := scope{iteration: iterations}
+		sc := placement{iteration: iterations}
 
 		itExit := ""
 		var trig *Trigger
@@ -430,21 +438,15 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 			t := end.trigger
 			trig = &t
 			r.currentIteration().Trigger = trig
-			hook, name := st.OnError, pipeline.HookOnError
-			if t.Status == StatusNeedsHuman {
-				hook, name = st.OnNeedsHuman, pipeline.HookOnNeedsHuman
-			}
-			r.context["trigger"] = triggerValue(t)
-			hEnd, err := r.runHook(ctx, hook, name, levelLoop, sc, &t.StageID)
+			hook, hookEnd, err := r.runTriggeredHook(ctx, st.OnError, st.OnNeedsHuman, levelLoop, sc, t)
 			if err != nil {
 				return StageResult{}, "", err
 			}
-			delete(r.context, "trigger")
 			switch {
-			case hEnd.kind == endStop:
+			case hookEnd.kind == endStop:
 				hookFailed()
-			case hEnd.kind == endControl: // replaces then
-				control(hEnd.action, hEnd.message)
+			case hookEnd.kind == endControl: // replaces then
+				control(hookEnd.action, hookEnd.message)
 			case hook != nil && hook.Then == pipeline.ThenNextIteration:
 				itExit = ExitNextIteration
 			default: // then: abort
@@ -561,7 +563,7 @@ func sortedKeys(m map[string]string) []string {
 
 // stageFields are the fields every stage event starts with. Iteration is
 // null outside the loop, hook outside hooks.
-func stageFields(id string, sc scope) []Field {
+func stageFields(id string, sc placement) []Field {
 	var hook any
 	if sc.hook != "" {
 		hook = sc.hook
@@ -569,7 +571,7 @@ func stageFields(id string, sc scope) []Field {
 	return []Field{{"stage_id", id}, {"iteration", iterationValue(sc)}, {"hook", hook}}
 }
 
-func iterationValue(sc scope) any {
+func iterationValue(sc placement) any {
 	if sc.iteration == 0 {
 		return nil
 	}

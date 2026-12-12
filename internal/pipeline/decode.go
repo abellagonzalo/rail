@@ -230,8 +230,19 @@ var fieldsByType = map[string][]string{
 	TypeLoop:          {"id", "type", "if", "max_iterations", "stages", HookOnNeedsHuman, HookOnError, HookFinally},
 }
 
-var allStageFields = []string{"id", "type", "if", "cwd", "env", "timeout", "run", "parse_json", "envelope",
-	"output_schema", "action", "message", "max_iterations", "stages", HookOnNeedsHuman, HookOnError, HookFinally}
+// allStageFields is every key some stage type accepts, for stages whose
+// type is unknown.
+var allStageFields = func() []string {
+	var all []string
+	for _, t := range stageTypes {
+		for _, f := range fieldsByType[t] {
+			if !contains(all, f) {
+				all = append(all, f)
+			}
+		}
+	}
+	return all
+}()
 
 var actions = []string{ActionBreak, ActionNextIteration, ActionAbort}
 
