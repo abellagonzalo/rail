@@ -29,6 +29,10 @@ _Avoid_: Handler, callback
 
 ## Execution
 
+**Input**:
+A named value the pipeline declares and the person starting a run supplies, from the command line, an input file or the declared default; fixed for the whole run.
+_Avoid_: Variable, var, parameter
+
 **Run**:
 One execution of a pipeline, identified by a run id, with its own state directory.
 _Avoid_: Execution, job
@@ -79,3 +83,13 @@ How a loop ended: by a break, by reaching its iteration cap, by aborting, or by 
 **Context**:
 The data that predicates and templates evaluate against: inputs, environment, run status, loop state, stage results and trigger.
 _Avoid_: Scope, state (state is what is persisted to disk)
+
+## Records
+
+**Run state**:
+The persisted record of one run: its inputs, status and every stage result in the order they happened, including each iteration's results, trigger and exit. Never holds the environment.
+_Avoid_: Context (that is what expressions see while the run is live)
+
+**Event log**:
+The append-only, ordered record of what happened during a run, one event per line, from run start to run finish.
+_Avoid_: Log (logs are a stage's raw prompt and output streams)
