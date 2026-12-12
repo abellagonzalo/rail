@@ -246,6 +246,18 @@ func TestEnvelopeStatusBecomesTheStageStatus(t *testing.T) {
 	}
 }
 
+// output_schema applies to completed envelopes only (§6.2): a needs-human
+// or error reply need not fill its required properties, and is not repaired.
+func TestNonCompletedEnvelopeSkipsTheOutputSchema(t *testing.T) {
+	for _, status := range []string{engine.StatusNeedsHuman, engine.StatusError} {
+		p := &fakeProcess{steps: []step{exited(0, reply("s-2", envelope(status, "Which policy?", map[string]any{})), "")}}
+		res := run(t, p, request(claudeProfile(), newLogs()))
+		if res.Status != status || res.Attempts == nil || *res.Attempts != 1 || toJSON(t, res.Output) != `{}` {
+			t.Errorf("%s: got %+v, attempts %v", status, res.Result, res.Attempts)
+		}
+	}
+}
+
 func TestWithoutExtractPathTheWholeStdoutIsTheEnvelope(t *testing.T) {
 	prof := claudeProfile()
 	prof.ExtractPath, prof.SessionIDPath, prof.ErrorIf = "", "", ""

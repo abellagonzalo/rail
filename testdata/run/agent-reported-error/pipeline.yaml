@@ -26,6 +26,7 @@ stages:
       properties:
         summary: { type: string }
         branch: { type: string }
+      required: [summary, branch]
   - id: report
     type: deterministic
     run: 'echo "${{ stages.implement.output.branch }} ${{ stages.implement.session_id }}"'

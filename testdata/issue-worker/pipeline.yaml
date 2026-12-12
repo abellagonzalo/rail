@@ -80,9 +80,9 @@ stages:
         - id: comment_needs_human
           type: deterministic
           if: '"pick_issue" in stages'
-          run: >-
-            comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
-            "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
+          env:
+            TEXT: "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
+          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
 
     on_error:
       then: next_iteration
@@ -90,9 +90,9 @@ stages:
         - id: comment_error
           type: deterministic
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
-          run: >-
-            comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
-            "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
+          env:
+            TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
+          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
         - id: stop_on_systemic
           type: control
           if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
@@ -116,12 +116,14 @@ on_error:
   stages:
     - id: notify_failure
       type: deterministic
-      run: >-
-        notify "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
+      env:
+        TEXT: "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
+      run: notify "$TEXT"
 
 finally:
   stages:
     - id: summary
       type: deterministic
-      run: >-
-        notify "issue-worker ${{ run.status }}: ${{ run.message }}"
+      env:
+        TEXT: "issue-worker ${{ run.status }}: ${{ run.message }}"
+      run: notify "$TEXT"

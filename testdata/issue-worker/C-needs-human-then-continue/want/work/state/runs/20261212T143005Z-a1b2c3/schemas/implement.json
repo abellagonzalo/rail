@@ -1,0 +1,59 @@
+{
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "output": {
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary",
+            "branch"
+          ],
+          "type": "object"
+        },
+        "status": {
+          "const": "completed"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "output"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "output": {
+          "type": "object"
+        },
+        "status": {
+          "enum": [
+            "needs-human",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "output"
+      ],
+      "type": "object"
+    }
+  ]
+}

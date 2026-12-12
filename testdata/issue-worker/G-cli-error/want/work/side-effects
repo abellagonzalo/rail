@@ -1,0 +1,3 @@
+comment org/app#11: rail failed on implement (cli_error): Reached max turns
+remove $WORK/.rail-worktrees/issue-11
+notify issue-worker failed: Cannot continue: implement failed: Reached max turns

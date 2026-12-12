@@ -1,0 +1,6 @@
+The previous reply to this task was invalid.
+Error:
+.structured_output: null result
+Previous reply:
+{"is_error":false,"result":"Sure! Here is what I did...","session_id":"mock-session-1","structured_output":null,"subtype":"success","type":"result"}
+Reply again with a single JSON object and nothing else that fixes the error.

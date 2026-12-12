@@ -1,0 +1,129 @@
+version: 1
+name: issue-worker
+default_agent: claude
+
+inputs:
+  repo:
+    required: true
+  queue_file:
+    required: true
+  worktree_root:
+    default: ".rail-worktrees"
+
+agents:
+  claude:
+    cmd: ["claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}"]
+    resume_cmd: ["claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}", "--resume", "{{session_id}}"]
+    prompt_via: stdin
+    extract_path: ".structured_output"
+    session_id_path: ".session_id"
+    error_if: '.is_error or .subtype != "success"'
+    error_message_path: ".result"
+    fatal_patterns: ["usage limit reached", "rate_limit_error"]
+    max_repair_retries: 1
+
+stages:
+  - id: setup
+    type: deterministic
+    run: mkdir -p "${{ inputs.worktree_root }}"
+
+  - id: process_queue
+    type: loop
+    max_iterations: 10
+    stages:
+      - id: pick_issue
+        type: deterministic
+        run: pick-next-issue "${{ inputs.queue_file }}"
+        parse_json: always
+
+      - id: stop_if_empty
+        type: control
+        if: "!stages.pick_issue.output.found"
+        action: break
+        message: "Queue empty"
+
+      - id: create_worktree
+        type: deterministic
+        run: create-worktree "${{ inputs.worktree_root }}" "${{ stages.pick_issue.output.number }}"
+        parse_json: always
+
+      - id: implement
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 2s
+        prompt: |
+          Implement issue #${{ stages.pick_issue.output.number }} in ${{ inputs.repo }}:
+          ${{ stages.pick_issue.output.title }}
+        output_schema:
+          type: object
+          properties:
+            summary: { type: string }
+            branch: { type: string }
+          required: [summary, branch]
+
+      - id: open_pr
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 10m
+        resume_session: "${{ stages.implement.session_id }}"
+        prompt: |
+          Open a pull request for branch ${{ stages.implement.output.branch }}.
+        output_schema:
+          type: object
+          properties:
+            pr_url: { type: string }
+          required: [pr_url]
+
+    on_needs_human:
+      then: next_iteration
+      stages:
+        - id: comment_needs_human
+          type: deterministic
+          if: '"pick_issue" in stages'
+          env:
+            TEXT: "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
+          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
+
+    on_error:
+      then: next_iteration
+      stages:
+        - id: comment_error
+          type: deterministic
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
+          env:
+            TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
+          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
+        - id: stop_on_systemic
+          type: control
+          if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
+          action: abort
+          message: "Cannot continue: ${{ trigger.stage_id }} failed: ${{ trigger.message }}"
+
+    finally:
+      stages:
+        - id: remove_worktree
+          type: deterministic
+          if: '"create_worktree" in stages && stages.create_worktree.status == "completed"'
+          run: remove-worktree "${{ stages.create_worktree.output.path }}"
+
+  - id: cap_reached
+    type: control
+    if: 'stages.process_queue.output.exit == "max_iterations"'
+    action: abort
+    message: "Queue not drained after 10 iterations"
+
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      env:
+        TEXT: "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
+      run: notify "$TEXT"
+
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      env:
+        TEXT: "issue-worker ${{ run.status }}: ${{ run.message }}"
+      run: notify "$TEXT"

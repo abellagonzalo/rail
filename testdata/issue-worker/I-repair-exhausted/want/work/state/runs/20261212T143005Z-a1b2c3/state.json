@@ -1,0 +1,420 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "issue-worker",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "completed",
+  "exit_code": 0,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:10.823Z",
+  "inputs": {
+    "queue_file": "$WORK/queue.json",
+    "repo": "org/app",
+    "worktree_root": ".rail-worktrees"
+  },
+  "trigger": null,
+  "stages": [
+    {
+      "id": "setup",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.323Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    },
+    {
+      "id": "process_queue",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.423Z",
+      "finished_at": "2026-12-12T14:30:10.223Z",
+      "duration_ms": 4800,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "Queue empty",
+        "output": {
+          "completed_count": 1,
+          "exit": "break",
+          "iterations": 3
+        },
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.523Z",
+          "finished_at": "2026-12-12T14:30:07.423Z",
+          "exit": "next_iteration",
+          "trigger": {
+            "stage_id": "implement",
+            "status": "error",
+            "message": "invalid output after 2 attempts: /output: missing properties 'summary', 'branch'",
+            "output": null,
+            "session_id": "mock-session-1",
+            "reason": "invalid_output"
+          },
+          "stages": [
+            {
+              "id": "pick_issue",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.623Z",
+              "finished_at": "2026-12-12T14:30:05.723Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": {
+                  "found": true,
+                  "number": 11,
+                  "title": "Fix login redirect"
+                },
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_if_empty",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.823Z",
+              "finished_at": "2026-12-12T14:30:05.923Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "create_worktree",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:06.023Z",
+              "finished_at": "2026-12-12T14:30:06.123Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": {
+                  "path": "$WORK/.rail-worktrees/issue-11"
+                },
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:06.223Z",
+              "finished_at": "2026-12-12T14:30:06.523Z",
+              "duration_ms": 300,
+              "exit_code": 0,
+              "attempts": 2,
+              "result": {
+                "status": "error",
+                "message": "invalid output after 2 attempts: /output: missing properties 'summary', 'branch'",
+                "output": null,
+                "session_id": "mock-session-1",
+                "reason": "invalid_output"
+              },
+              "iterations": null
+            },
+            {
+              "id": "comment_error",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:06.723Z",
+              "finished_at": "2026-12-12T14:30:06.823Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_on_systemic",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:06.923Z",
+              "finished_at": "2026-12-12T14:30:07.023Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "remove_worktree",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:07.223Z",
+              "finished_at": "2026-12-12T14:30:07.323Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        },
+        {
+          "iteration": 2,
+          "started_at": "2026-12-12T14:30:07.523Z",
+          "finished_at": "2026-12-12T14:30:09.123Z",
+          "exit": "end",
+          "trigger": null,
+          "stages": [
+            {
+              "id": "pick_issue",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:07.623Z",
+              "finished_at": "2026-12-12T14:30:07.723Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": {
+                  "found": true,
+                  "number": 12,
+                  "title": "Add retry to uploads"
+                },
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_if_empty",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:07.823Z",
+              "finished_at": "2026-12-12T14:30:07.923Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "create_worktree",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:08.023Z",
+              "finished_at": "2026-12-12T14:30:08.123Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": {
+                  "path": "$WORK/.rail-worktrees/issue-12"
+                },
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:08.223Z",
+              "finished_at": "2026-12-12T14:30:08.423Z",
+              "duration_ms": 200,
+              "exit_code": 0,
+              "attempts": 1,
+              "result": {
+                "status": "completed",
+                "message": "mock completed",
+                "output": {
+                  "branch": "mock branch",
+                  "summary": "mock summary"
+                },
+                "session_id": "mock-session-3",
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "open_pr",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:08.523Z",
+              "finished_at": "2026-12-12T14:30:08.723Z",
+              "duration_ms": 200,
+              "exit_code": 0,
+              "attempts": 1,
+              "result": {
+                "status": "completed",
+                "message": "mock completed",
+                "output": {
+                  "pr_url": "mock pr_url"
+                },
+                "session_id": "mock-session-3",
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "remove_worktree",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:08.923Z",
+              "finished_at": "2026-12-12T14:30:09.023Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        },
+        {
+          "iteration": 3,
+          "started_at": "2026-12-12T14:30:09.223Z",
+          "finished_at": "2026-12-12T14:30:10.023Z",
+          "exit": "break",
+          "trigger": null,
+          "stages": [
+            {
+              "id": "pick_issue",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:09.323Z",
+              "finished_at": "2026-12-12T14:30:09.423Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": {
+                  "found": false
+                },
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_if_empty",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:09.523Z",
+              "finished_at": "2026-12-12T14:30:09.623Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "Queue empty",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "remove_worktree",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:09.823Z",
+              "finished_at": "2026-12-12T14:30:09.923Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cap_reached",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:10.323Z",
+      "finished_at": "2026-12-12T14:30:10.423Z",
+      "duration_ms": 100,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "skipped",
+        "message": "",
+        "output": null,
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    },
+    {
+      "id": "summary",
+      "hook": "finally",
+      "started_at": "2026-12-12T14:30:10.623Z",
+      "finished_at": "2026-12-12T14:30:10.723Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

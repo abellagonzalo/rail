@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "issue-worker",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:07.223Z",
+  "inputs": {
+    "queue_file": "$WORK/queue.json",
+    "repo": "org/app",
+    "worktree_root": ".rail-worktrees"
+  },
+  "trigger": null,
+  "stages": [
+    {
+      "id": "setup",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.323Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    },
+    {
+      "id": "process_queue",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.423Z",
+      "finished_at": "2026-12-12T14:30:06.823Z",
+      "duration_ms": 1400,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "error",
+        "message": "Cannot continue: pick_issue failed: exit code 1: pick-next-issue: open $WORK/queue.json: no such file or directory",
+        "output": {
+          "completed_count": 0,
+          "exit": "abort",
+          "iterations": 1
+        },
+        "session_id": null,
+        "reason": "abort"
+      },
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.523Z",
+          "finished_at": "2026-12-12T14:30:06.623Z",
+          "exit": "abort",
+          "trigger": {
+            "stage_id": "pick_issue",
+            "status": "error",
+            "message": "exit code 1: pick-next-issue: open $WORK/queue.json: no such file or directory",
+            "output": null,
+            "session_id": null,
+            "reason": "exit_code"
+          },
+          "stages": [
+            {
+              "id": "pick_issue",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.623Z",
+              "finished_at": "2026-12-12T14:30:05.723Z",
+              "duration_ms": 100,
+              "exit_code": 1,
+              "attempts": null,
+              "result": {
+                "status": "error",
+                "message": "exit code 1: pick-next-issue: open $WORK/queue.json: no such file or directory",
+                "output": null,
+                "session_id": null,
+                "reason": "exit_code"
+              },
+              "iterations": null
+            },
+            {
+              "id": "comment_error",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:05.923Z",
+              "finished_at": "2026-12-12T14:30:06.023Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_on_systemic",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:06.123Z",
+              "finished_at": "2026-12-12T14:30:06.223Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "Cannot continue: pick_issue failed: exit code 1: pick-next-issue: open $WORK/queue.json: no such file or directory",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "remove_worktree",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:06.423Z",
+              "finished_at": "2026-12-12T14:30:06.523Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "hook": "finally",
+      "started_at": "2026-12-12T14:30:07.023Z",
+      "finished_at": "2026-12-12T14:30:07.123Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

@@ -194,7 +194,10 @@ func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
 	run(t, p, request(claudeProfile(), logs))
 
 	c := p.calls[0].cmd
-	schema := `{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"properties":{"summary":{"type":"string"}},"required":["summary"],"type":"object"},"status":{"enum":["completed","needs-human","error"],"type":"string"}},"required":["status","message","output"],"type":"object"}`
+	schema := `{"anyOf":[` +
+		`{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"properties":{"summary":{"type":"string"}},"required":["summary"],"type":"object"},"status":{"const":"completed"}},"required":["status","message","output"],"type":"object"},` +
+		`{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"type":"object"},"status":{"enum":["needs-human","error"]}},"required":["status","message","output"],"type":"object"}` +
+		`]}`
 	want := []string{"claude", "-p", "--json-schema=" + schema, "--schema-file", "/run/schemas/implement.json"}
 	if toJSON(t, c.Args) != toJSON(t, want) {
 		t.Errorf("args =\n%q\nwant\n%q", c.Args, want)

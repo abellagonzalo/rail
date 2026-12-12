@@ -1,0 +1,4 @@
+{"behaviour":"completed","resume":null,"cwd":"$WORK/.rail-worktrees/issue-11","prompt":"Implement issue #11 in org/app:\nFix login redirect\n"}
+{"behaviour":"completed","resume":"mock-session-1","cwd":"$WORK/.rail-worktrees/issue-11","prompt":"Open a pull request for branch mock branch.\n"}
+{"behaviour":"completed","resume":null,"cwd":"$WORK/.rail-worktrees/issue-12","prompt":"Implement issue #12 in org/app:\nAdd retry to uploads\n"}
+{"behaviour":"completed","resume":"mock-session-3","cwd":"$WORK/.rail-worktrees/issue-12","prompt":"Open a pull request for branch mock branch.\n"}
