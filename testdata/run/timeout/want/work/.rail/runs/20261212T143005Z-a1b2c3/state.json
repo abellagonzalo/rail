@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "timeout",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:05.923Z",
+  "inputs": {},
+  "trigger": {
+    "stage_id": "slow",
+    "status": "error",
+    "message": "timed out after 1s",
+    "output": null,
+    "session_id": null,
+    "reason": "timeout"
+  },
+  "stages": [
+    {
+      "id": "slow",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.523Z",
+      "duration_ms": 300,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "error",
+        "message": "timed out after 1s",
+        "output": null,
+        "session_id": null,
+        "reason": "timeout"
+      },
+      "iterations": null
+    },
+    {
+      "id": "summary",
+      "hook": "finally",
+      "started_at": "2026-12-12T14:30:05.723Z",
+      "finished_at": "2026-12-12T14:30:05.823Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

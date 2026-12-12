@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,8 +38,9 @@ func (r *fakeRunner) Run(_ context.Context, req engine.Request) engine.StageResu
 // fakeStore keeps each saved state as its indented JSON, the form the real
 // store writes, so later mutation by the engine cannot alter a snapshot.
 type fakeStore struct {
-	states []string
-	events []engine.Event
+	states  []string
+	events  []engine.Event
+	onEvent func(engine.Event) // optional
 }
 
 func (s *fakeStore) SaveState(st engine.State) error {
@@ -52,6 +54,9 @@ func (s *fakeStore) SaveState(st engine.State) error {
 
 func (s *fakeStore) AppendEvent(e engine.Event) error {
 	s.events = append(s.events, e)
+	if s.onEvent != nil {
+		s.onEvent(e)
+	}
 	return nil
 }
 
@@ -61,13 +66,17 @@ type nopLogs struct{}
 
 func (nopLogs) Write(attempt int, stream string, data []byte) error { return nil }
 
-// fakeClock returns start, then advances by step on every read.
+// fakeClock returns start, then advances by step on every read. Interrupts
+// read it from their own goroutine.
 type fakeClock struct {
+	mu   sync.Mutex
 	next time.Time
 	step time.Duration
 }
 
 func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	t := c.next
 	c.next = c.next.Add(c.step)
 	return t

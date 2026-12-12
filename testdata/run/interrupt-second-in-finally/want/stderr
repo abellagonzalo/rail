@@ -1,0 +1,8 @@
+run 20261212T143005Z-a1b2c3 started
+stage work started
+interrupt received: SIGINT
+stage work error (interrupted) in 300ms
+stage remove [finally] started
+interrupt received: SIGINT
+stage remove [finally] error (interrupted) in 300ms
+run finished: interrupted (exit 130) in 1000ms

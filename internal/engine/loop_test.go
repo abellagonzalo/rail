@@ -44,6 +44,8 @@ func reported(msg string) engine.StageResult {
 //	it N started / it N <exit>        iteration events
 //	hook <level>/<hook> trigger=<id>  hook_triggered
 //	loop <exit> iterations=N completed=N
+//	stop id step/cause                stage_stop
+//	interrupt SIG #N                  interrupt_received
 //	run <status> <exit code>
 func trace(t *testing.T, h harness) string {
 	t.Helper()
@@ -78,6 +80,10 @@ func trace(t *testing.T, h harness) string {
 		case engine.EventLoopFinished:
 			lines = append(lines, fmt.Sprintf("loop %v iterations=%v completed=%v",
 				get("exit"), get("iterations"), get("completed_count")))
+		case engine.EventStageStop:
+			lines = append(lines, fmt.Sprintf("stop %v %v/%v", get("stage_id"), get("step"), get("cause")))
+		case engine.EventInterruptReceived:
+			lines = append(lines, fmt.Sprintf("interrupt %v #%v", get("signal"), get("count")))
 		case engine.EventRunFinished:
 			lines = append(lines, fmt.Sprintf("run %v %v", get("status"), get("exit_code")))
 		}

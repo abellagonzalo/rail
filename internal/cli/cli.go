@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
@@ -27,9 +29,34 @@ type Stdio struct {
 
 // Exit codes that do not come from a run (§2.1).
 const (
-	exitFailed = 1
-	exitUsage  = 2
+	exitFailed      = 1
+	exitUsage       = 2
+	exitInterrupted = 130
 )
+
+var signalNames = map[os.Signal]string{
+	syscall.SIGINT: "SIGINT", syscall.SIGTERM: "SIGTERM", syscall.SIGHUP: "SIGHUP",
+}
+
+// notifyInterrupts delivers the name of every SIGINT, SIGTERM and SIGHUP
+// rail receives until stop is called (§5.7).
+func notifyInterrupts() (names <-chan string, stop func()) {
+	sigs := make(chan os.Signal, 8)
+	out := make(chan string, 8)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		for s := range sigs {
+			select {
+			case out <- signalNames[s]:
+			default: // nobody is listening any more; drop it
+			}
+		}
+	}()
+	return out, func() {
+		signal.Stop(sigs)
+		close(sigs)
+	}
+}
 
 const usage = `usage:
   rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]
@@ -119,6 +146,9 @@ func parseRunArgs(args []string) (runArgs, error) {
 }
 
 func runCommand(args []string, env []string, stdio Stdio) int {
+	interrupts, stopSignals := notifyInterrupts()
+	defer stopSignals()
+
 	ra, err := parseRunArgs(args)
 	if err != nil {
 		return usageError(stdio, err.Error())
@@ -158,6 +188,11 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 	}
 	startedAt := seams.clock.Now()
 	runID := store.RunID(startedAt, seams.random)
+	select {
+	case <-interrupts: // before run_started: no state directory (§5.7)
+		return exitInterrupted
+	default:
+	}
 	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
 	if err != nil {
 		return fail(exitFailed, "cannot create run directory: %v", err)
@@ -174,9 +209,10 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		Env:          env,
 		Inputs:       inputs,
 	}, engine.Ports{
-		Runner: shell.New(proc.New()),
-		Store:  reporter{Store: st, w: stdio.Err},
-		Clock:  seams.clock,
+		Runner:     shell.New(proc.New(seams.grace)),
+		Store:      reporter{Store: st, w: stdio.Err},
+		Clock:      seams.clock,
+		Interrupts: interrupts,
 	})
 	if err != nil {
 		return fail(exitFailed, "%v", err)

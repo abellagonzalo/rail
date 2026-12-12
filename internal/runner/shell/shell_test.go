@@ -12,27 +12,25 @@ import (
 	"github.com/abellagonzalo/rail/internal/runner/shell"
 )
 
-type spawnCall struct {
-	cmd   []string
-	cwd   string
-	env   []string
-	stdin []byte
-}
-
 // fakeProcess returns a scripted result, or blocks until ctx is done when
-// hang is set (as a real process killed at its deadline would).
+// hang is set (as a real process stopped with SIGTERM would).
 type fakeProcess struct {
 	result runner.ProcResult
 	err    error
 	hang   bool
-	calls  []spawnCall
+	calls  []runner.Command
 }
 
-func (p *fakeProcess) Spawn(ctx context.Context, cmd []string, cwd string, env []string, stdin []byte) (runner.ProcResult, error) {
-	p.calls = append(p.calls, spawnCall{cmd, cwd, env, stdin})
+func (p *fakeProcess) Spawn(ctx context.Context, cmd runner.Command) (runner.ProcResult, error) {
+	p.calls = append(p.calls, cmd)
 	if p.hang {
 		<-ctx.Done()
-		return runner.ProcResult{Stdout: []byte("partial"), ExitCode: nil}, nil
+		cause := runner.CauseInterrupt
+		if ctx.Err() == context.DeadlineExceeded {
+			cause = runner.CauseTimeout
+		}
+		return runner.ProcResult{Stdout: []byte(`{"partial": true}`), ExitCode: nil,
+			Stops: []runner.Stop{{Step: runner.StepSIGTERM, Cause: cause}}}, nil
 	}
 	return p.result, p.err
 }
@@ -85,8 +83,8 @@ func TestSpawnsShWithRenderedFields(t *testing.T) {
 		t.Fatalf("calls = %d", len(p.calls))
 	}
 	c := p.calls[0]
-	if strings.Join(c.cmd, "|") != "sh|-c|echo hi" || c.cwd != "/work" ||
-		strings.Join(c.env, " ") != "A=1" || len(c.stdin) != 0 {
+	if strings.Join(c.Args, "|") != "sh|-c|echo hi" || c.Cwd != "/work" ||
+		strings.Join(c.Env, " ") != "A=1" || len(c.Stdin) != 0 {
 		t.Errorf("spawn = %+v", c)
 	}
 }
@@ -172,5 +170,50 @@ func TestTimeoutStopsTheStage(t *testing.T) {
 	}
 	if !strings.Contains(res.Message, "timed out after 20ms") {
 		t.Errorf("message = %q", res.Message)
+	}
+}
+
+func TestTimeoutReportsItsStopSteps(t *testing.T) {
+	req := request("auto", memLogs{})
+	req.Timeout = 20 * time.Millisecond
+	res := shell.New(&fakeProcess{hang: true}).Run(context.Background(), req)
+	want := []runner.Stop{{Step: runner.StepSIGTERM, Cause: runner.CauseTimeout}}
+	if outputJSON(t, res.Stops) != outputJSON(t, want) {
+		t.Errorf("stops = %+v", res.Stops)
+	}
+}
+
+func TestInterruptedStageIsAnErrorWithoutParsingStdout(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res := shell.New(&fakeProcess{hang: true}).Run(ctx, request("auto", memLogs{}))
+	if res.Status != engine.StatusError || reason(res) != engine.ReasonInterrupted || res.Output != nil {
+		t.Fatalf("result = %+v reason %s", res, reason(res))
+	}
+	if len(res.Stops) != 1 || res.Stops[0].Cause != runner.CauseInterrupt {
+		t.Errorf("stops = %+v", res.Stops)
+	}
+}
+
+func TestSecondInterruptForceKillsAFinishedTimeoutAsInterrupted(t *testing.T) {
+	// A timeout's grace cut short by a second interrupt: the last cause wins.
+	p := &fakeProcess{result: runner.ProcResult{Stops: []runner.Stop{
+		{Step: runner.StepSIGTERM, Cause: runner.CauseTimeout},
+		{Step: runner.StepSIGKILL, Cause: runner.CauseInterrupt},
+	}}}
+	res, _ := runWith(t, p, "auto")
+	if reason(res) != engine.ReasonInterrupted {
+		t.Errorf("reason = %s, want interrupted", reason(res))
+	}
+}
+
+func TestForceChannelIsPassedToTheProcess(t *testing.T) {
+	force := make(chan struct{})
+	p := &fakeProcess{result: exited(0, "", "")}
+	req := request("auto", memLogs{})
+	req.Force = force
+	shell.New(p).Run(context.Background(), req)
+	if p.calls[0].Force != (<-chan struct{})(force) {
+		t.Error("Force not passed through")
 	}
 }

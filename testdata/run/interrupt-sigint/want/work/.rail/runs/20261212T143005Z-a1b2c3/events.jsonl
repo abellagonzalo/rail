@@ -1,0 +1,9 @@
+{"seq":1,"ts":"2026-12-12T14:30:05.123Z","type":"run_started","run_id":"20261212T143005Z-a1b2c3","schema_version":1,"pipeline":{"name":"interrupt","file":"$WORK/pipeline.yaml"},"inputs":{}}
+{"seq":2,"ts":"2026-12-12T14:30:05.223Z","type":"stage_started","stage_id":"work","iteration":null,"hook":null}
+{"seq":3,"ts":"2026-12-12T14:30:05.323Z","type":"interrupt_received","signal":"SIGINT","count":1}
+{"seq":4,"ts":"2026-12-12T14:30:05.423Z","type":"stage_stop","stage_id":"work","iteration":null,"step":"sigterm","cause":"interrupt"}
+{"seq":5,"ts":"2026-12-12T14:30:05.523Z","type":"stage_finished","stage_id":"work","iteration":null,"hook":null,"status":"error","reason":"interrupted","duration_ms":300}
+{"seq":6,"ts":"2026-12-12T14:30:05.623Z","type":"hook_triggered","level":"pipeline","hook":"finally","iteration":null,"trigger_stage_id":null}
+{"seq":7,"ts":"2026-12-12T14:30:05.723Z","type":"stage_started","stage_id":"summary","iteration":null,"hook":"finally"}
+{"seq":8,"ts":"2026-12-12T14:30:05.823Z","type":"stage_finished","stage_id":"summary","iteration":null,"hook":"finally","status":"completed","reason":null,"duration_ms":100}
+{"seq":9,"ts":"2026-12-12T14:30:05.923Z","type":"run_finished","status":"interrupted","exit_code":130,"duration_ms":800}
