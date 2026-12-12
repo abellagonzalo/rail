@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 4,
+      "column": 5,
+      "code": "envelope-parse-json",
+      "path": "stages[0]",
+      "message": "envelope: true cannot be combined with parse_json"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 1,
+      "column": 10,
+      "code": "unsupported-version",
+      "path": "version",
+      "message": "version must be 1"
+    }
+  ]
+}

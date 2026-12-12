@@ -1,0 +1,5 @@
+pipeline.yaml:5:5: unknown field "colour" [unknown-field]
+pipeline.yaml:19:25: stages.in_body may not have run here; guard the read with "in_body" in stages [unguarded-maybe-present]
+pipeline.yaml:24:25: stages.in_on_error may not have run here; guard the read with "in_on_error" in stages [unguarded-maybe-present]
+pipeline.yaml:29:21: stages.a may not have run here; guard the read with "a" in stages [unguarded-maybe-present]
+pipeline.yaml:34:21: stages.notify may not have run here; guard the read with "notify" in stages [unguarded-maybe-present]

@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 21,
+      "code": "invalid-max-iterations",
+      "path": "stages[0].max_iterations",
+      "message": "max_iterations must be a positive integer"
+    }
+  ]
+}

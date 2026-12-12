@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 8,
+      "column": 9,
+      "code": "loop-placement",
+      "path": "stages[0].stages[0]",
+      "message": "a loop is only allowed at the top level"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 15,
+      "column": 5,
+      "code": "loop-placement",
+      "path": "stages[1]",
+      "message": "only one loop is allowed per pipeline"
+    }
+  ]
+}

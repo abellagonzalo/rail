@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 7,
+      "column": 14,
+      "code": "invalid-duration",
+      "path": "stages[0].timeout",
+      "message": "invalid duration \"10 minutes\""
+    }
+  ]
+}

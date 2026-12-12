@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 19,
+      "code": "selector-syntax",
+      "path": "agents.c.extract_path",
+      "message": "extract_path does not compile: unexpected EOF"
+    }
+  ]
+}

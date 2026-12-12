@@ -1,0 +1,20 @@
+version: 1
+name: demo
+agents:
+  c:
+    cmd: [c, "{{prompt}}"]
+stages:
+  - id: a
+    type: agent
+    agent: c
+    prompt: hi
+    output_schema: { type: object, required: name }
+  - id: b
+    type: agent
+    agent: c
+    prompt: hi
+    output_schema: { type: array }
+  - id: d
+    type: deterministic
+    run: echo
+    output_schema: { type: object }

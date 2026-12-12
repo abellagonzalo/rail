@@ -1,0 +1,18 @@
+version: 1
+name: demo
+inputs:
+  id: {}
+stages:
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: pick
+        type: deterministic
+        run: echo
+    on_error:
+      stages:
+        - id: h
+          type: deterministic
+          if: 'inputs.id in stages && stages.pick.status == "completed"'
+          run: echo

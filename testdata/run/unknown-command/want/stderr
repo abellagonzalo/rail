@@ -1,3 +1,4 @@
 rail: unknown command "frobnicate"
 usage:
   rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]
+  rail validate <pipeline.yaml> [--json]

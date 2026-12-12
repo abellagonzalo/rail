@@ -1,0 +1,12 @@
+version: 1
+name: demo
+inputs:
+  k: {}
+stages:
+  - id: a
+    type: deterministic
+    run: echo
+  - id: b
+    type: deterministic
+    run: echo
+    if: 'inputs.k in stages || "nope" in stages'

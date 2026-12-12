@@ -1,0 +1,23 @@
+version: 1
+name: demo
+stages:
+  - id: early
+    type: control
+    action: break
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: x
+        type: deterministic
+        run: echo
+    finally:
+      stages:
+        - id: in_finally
+          type: control
+          action: abort
+finally:
+  stages:
+    - id: in_hook
+      type: control
+      action: abort

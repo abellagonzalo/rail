@@ -1,0 +1,29 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 13,
+      "code": "control-placement",
+      "path": "stages[0].action",
+      "message": "action \"break\" is not allowed at the top level"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 18,
+      "column": 19,
+      "code": "control-placement",
+      "path": "stages[1].finally.stages[0].action",
+      "message": "control stages are not allowed in a loop's finally"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 23,
+      "column": 15,
+      "code": "control-placement",
+      "path": "finally.stages[0].action",
+      "message": "control stages are not allowed in pipeline hooks"
+    }
+  ]
+}

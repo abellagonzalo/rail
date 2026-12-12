@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 3,
+      "column": 1,
+      "code": "yaml-syntax",
+      "path": "",
+      "message": "did not find expected node content"
+    }
+  ]
+}

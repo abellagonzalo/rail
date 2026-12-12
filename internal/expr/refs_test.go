@@ -21,6 +21,7 @@ func TestRefs(t *testing.T) {
 		{`trigger.reason in ["a"] || loop.iteration > 1`, "trigger reason @1\nloop iteration @28"},
 		{`let x = inputs.n; x + len(filter([1], # > 0))`, `inputs n @9`},
 		{`all(stages.pick.output.items, .ok)`, `stages pick output items @5`},
+		{`$env.stages != nil`, `$env stages @1`},
 		{`1 + 2`, ``},
 	} {
 		refs, err := expr.Refs(tc.src)

@@ -1,0 +1,10 @@
+version: 1
+name: demo
+agents:
+  c:
+    cmd: [c, "{{prompt}}", "{{session_id}}", "{{model}}"]
+stages:
+  - id: a
+    type: agent
+    agent: c
+    prompt: hi

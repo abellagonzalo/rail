@@ -1,0 +1,67 @@
+package expr_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/abellagonzalo/rail/internal/expr"
+)
+
+// TestAnalyzeGuards covers the guard forms of spec §9.4: which stage ids
+// guard each stages.X read inside one expression (forms (b) and (c)), and
+// which `"X" in stages` checks are top-level && conjuncts (form (a)).
+func TestAnalyzeGuards(t *testing.T) {
+	for _, tc := range []struct {
+		src       string
+		reads     string // one stages read per line: id key... guarded-by
+		conjuncts string
+	}{
+		{`"a" in stages`, ``, `a`},
+		{`"a" in stages && stages.a.status == "completed"`, `a status [a]`, `a`},
+		{`"a" in stages && "b" in stages && stages.b.output.x > stages.a.output.y`,
+			"b output x [a b]\na output y [a b]", `a b`},
+		{`stages.a.status == "x" && "a" in stages`, `a status []`, `a`},
+		{`"a" in stages || stages.a.status == "x"`, `a status []`, ``},
+		{`!("a" in stages) || stages.a.status == "x"`, `a status []`, ``},
+		{`"a" in stages ? stages.a.output : stages.a.message`, "a output [a]\na message []", ``},
+		{`x == 1 && ("a" in stages && stages["a"].output.ok)`, `a output ok [a]`, `a`},
+		{`"a" in stages && (stages.a.status == "x" || len(stages.a.message) > 0)`,
+			"a status [a]\na message [a]", `a`},
+	} {
+		a, err := expr.Analyze(tc.src)
+		if err != nil {
+			t.Errorf("%s: %v", tc.src, err)
+			continue
+		}
+		var reads []string
+		for _, r := range a.Refs {
+			if r.Root != "stages" || len(r.Keys) == 0 {
+				continue
+			}
+			reads = append(reads, fmt.Sprintf("%s %v", strings.Join(r.Keys, " "), r.Guards))
+		}
+		if got := strings.Join(reads, "\n"); got != tc.reads {
+			t.Errorf("%s: reads:\n--- got ---\n%s\n--- want ---\n%s", tc.src, got, tc.reads)
+		}
+		if got := strings.Join(a.TopGuards, " "); got != tc.conjuncts {
+			t.Errorf("%s: conjuncts = %q, want %q", tc.src, got, tc.conjuncts)
+		}
+	}
+}
+
+// TestAnalyzeMembershipTests lists every `<x> in stages`, literal or not.
+func TestAnalyzeMembershipTests(t *testing.T) {
+	a, err := expr.Analyze(`"a" in stages && inputs.k in stages || 3 in stages || "b" in ["b"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range a.Tests {
+		got = append(got, fmt.Sprintf("%q literal=%v @%d", m.Stage, m.Literal, m.Column))
+	}
+	want := `"a" literal=true @1; "" literal=false @18; "" literal=false @40`
+	if s := strings.Join(got, "; "); s != want {
+		t.Errorf("tests:\n got %s\nwant %s", s, want)
+	}
+}

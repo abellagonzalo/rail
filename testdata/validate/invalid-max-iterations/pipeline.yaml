@@ -1,0 +1,10 @@
+version: 1
+name: demo
+stages:
+  - id: l
+    type: loop
+    max_iterations: 0
+    stages:
+      - id: x
+        type: deterministic
+        run: echo

@@ -1,0 +1,8 @@
+version: 1
+name: demo
+inputs:
+  repo: {}
+stages:
+  - id: a
+    type: deterministic
+    run: echo ${{ inputs.repo }} ${{ inputs.branch }}
