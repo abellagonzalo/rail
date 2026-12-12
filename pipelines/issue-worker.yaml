@@ -1,0 +1,174 @@
+# rail issue-worker for this repo: the reference pipeline of spec Appendix A
+# (the acceptance fixture of the wayfinder map, issue #1), wired to real
+# helpers in scripts/rail/ and the Claude Code profile of Appendix B.
+#
+# Works every open issue labelled ready-for-agent, oldest first, up to 10 per run:
+# a worktree on branch rail/issue-<n>, an implement session, then a PR from the
+# same session. See scripts/rail/README.md.
+#
+# Every templated value reaches the shell through `env`, never pasted into
+# `run` (issue #44).
+#
+# The agent stages set no `output_schema`: Claude Code rejects the merged
+# schema rail builds from one (a root `anyOf`, issue #43), so only the base
+# envelope is enforced and the output keys are asked for in the prompts.
+version: 1
+name: issue-worker
+default_agent: claude
+
+inputs:
+  repo:
+    default: "abellagonzalo/rail"
+  label:
+    default: "ready-for-agent"
+  queue_file:
+    default: ".rail/queue.json"
+  worktree_root:
+    default: ".rail-worktrees"
+
+agents:
+  claude:
+    cmd: [claude, -p, --output-format=json, "--json-schema={{schema}}", --permission-mode=bypassPermissions, --max-turns=200]
+    resume_cmd: [claude, -p, --output-format=json, "--json-schema={{schema}}", --permission-mode=bypassPermissions, --max-turns=200, "--resume={{session_id}}"]
+    prompt_via: stdin
+    extract_path: .structured_output
+    session_id_path: .session_id
+    error_if: '.is_error or .subtype != "success"'
+    error_message_path: .result
+    fatal_patterns: ["You've hit your (session|weekly) limit", "Credit balance is too low", "Not logged in", "Invalid API key", "Login expired", "Your Claude session has expired", "API Error: 401"]
+    max_repair_retries: 1
+
+stages:
+  - id: setup
+    type: deterministic
+    env:
+      REPO: "${{ inputs.repo }}"
+      LABEL: "${{ inputs.label }}"
+      QUEUE: "${{ inputs.queue_file }}"
+      ROOT: "${{ inputs.worktree_root }}"
+    run: mkdir -p "$ROOT" && ./scripts/rail/build-queue "$REPO" "$LABEL" "$QUEUE"
+
+  - id: process_queue
+    type: loop
+    max_iterations: 10
+    stages:
+      - id: pick_issue
+        type: deterministic
+        env:
+          QUEUE: "${{ inputs.queue_file }}"
+        run: ./scripts/rail/pick-next-issue "$QUEUE"
+        parse_json: always
+
+      - id: stop_if_empty
+        type: control
+        if: "!stages.pick_issue.output.found"
+        action: break
+        message: "Queue empty"
+
+      - id: create_worktree
+        type: deterministic
+        env:
+          ROOT: "${{ inputs.worktree_root }}"
+          N: "${{ stages.pick_issue.output.number }}"
+        run: ./scripts/rail/create-worktree "$ROOT" "$N"
+        parse_json: always
+
+      - id: implement
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 45m
+        prompt: |
+          You are working on issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }}:
+          ${{ stages.pick_issue.output.title }}
+
+          Your working directory is a fresh git worktree on branch rail/issue-${{ stages.pick_issue.output.number }}, cut from origin/main.
+
+          1. Read the full issue and its comments: `gh api repos/${{ inputs.repo }}/issues/${{ stages.pick_issue.output.number }}` and `.../comments`. Follow CLAUDE.md and the docs it points to (GLOSSARY.md, docs/adr/, docs/spec/v1.md).
+          2. Implement the issue test-first.
+          3. Make sure `go vet ./...` and `go test ./...` pass and `gofmt -l .` prints nothing.
+          4. Commit your work on the current branch. Do not push and do not open a pull request.
+
+          Reply "completed" with output set to {"summary": "<what changed, in a few sentences>"}.
+          Reply "needs-human" with the question in "message" if the issue is ambiguous or needs a decision only the maintainer can make.
+          Reply "error" with the reason in "message" if you cannot make it work.
+
+      - id: open_pr
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 10m
+        resume_session: "${{ stages.implement.session_id }}"
+        prompt: |
+          Open a pull request for branch rail/issue-${{ stages.pick_issue.output.number }}.
+
+          1. Push it: `git push -u origin rail/issue-${{ stages.pick_issue.output.number }}`.
+          2. Create the pull request against main with the REST API (`gh pr` is not available): `gh api repos/${{ inputs.repo }}/pulls -f title=... -f head=rail/issue-${{ stages.pick_issue.output.number }} -f base=main -f body=...`. Write the body to a file first. It explains what changed and how it was tested, and ends with the line `Closes #${{ stages.pick_issue.output.number }}`.
+
+          Reply "completed" with output set to {"pr_url": "<the pull request's html_url>"}.
+
+      - id: mark_in_review
+        type: deterministic
+        env:
+          REPO: "${{ inputs.repo }}"
+          N: "${{ stages.pick_issue.output.number }}"
+          TEXT: "rail opened ${{ stages.open_pr.output.pr_url }}"
+        run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" && ./scripts/rail/relabel-issue "$REPO" "$N"
+
+    on_needs_human:
+      then: next_iteration
+      stages:
+        - id: comment_needs_human
+          type: deterministic
+          if: '"pick_issue" in stages'
+          env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
+            TEXT: "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
+          run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" needs-info
+
+    on_error:
+      then: next_iteration
+      stages:
+        - id: comment_error
+          type: deterministic
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
+          env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
+            TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
+          run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" needs-triage
+        - id: stop_on_systemic
+          type: control
+          if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
+          action: abort
+          message: "Cannot continue: ${{ trigger.stage_id }} failed: ${{ trigger.message }}"
+
+    finally:
+      stages:
+        - id: remove_worktree
+          type: deterministic
+          if: '"create_worktree" in stages && stages.create_worktree.status == "completed"'
+          env:
+            WT: "${{ stages.create_worktree.output.path }}"
+          run: ./scripts/rail/remove-worktree "$WT"
+
+  - id: cap_reached
+    type: control
+    if: 'stages.process_queue.output.exit == "max_iterations"'
+    action: abort
+    message: "Queue not drained after 10 iterations"
+
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      env:
+        TEXT: "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
+      run: ./scripts/rail/notify "$TEXT"
+
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      env:
+        TEXT: "issue-worker ${{ run.status }}: ${{ run.message }}"
+      run: ./scripts/rail/notify "$TEXT"
