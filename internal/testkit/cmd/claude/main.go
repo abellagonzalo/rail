@@ -144,12 +144,22 @@ func envelope(status, message string, output map[string]any) map[string]any {
 	return map[string]any{"status": status, "message": message, "output": output}
 }
 
-// requiredOutput fills every required property of the schema's output with
-// "mock <key>".
+// requiredOutput fills every required property of the schema's output
+// with "mock <key>". The output is that of the completed branch when the
+// schema is an anyOf (§6.2), else the schema's own.
 func requiredOutput(schema map[string]any) map[string]any {
 	out := map[string]any{}
-	props, _ := schema["properties"].(map[string]any)
-	output, _ := props["output"].(map[string]any)
+	output := outputOf(schema)
+	if branches, ok := schema["anyOf"].([]any); ok {
+		for _, b := range branches {
+			branch, _ := b.(map[string]any)
+			props, _ := branch["properties"].(map[string]any)
+			status, _ := props["status"].(map[string]any)
+			if status["const"] == "completed" {
+				output = outputOf(branch)
+			}
+		}
+	}
 	required, _ := output["required"].([]any)
 	for _, k := range required {
 		if key, ok := k.(string); ok {
@@ -157,6 +167,12 @@ func requiredOutput(schema map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+func outputOf(schema map[string]any) map[string]any {
+	props, _ := schema["properties"].(map[string]any)
+	output, _ := props["output"].(map[string]any)
+	return output
 }
 
 func emit(v any) { os.Stdout.Write(marshal(v)) }

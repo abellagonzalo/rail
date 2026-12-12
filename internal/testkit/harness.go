@@ -79,7 +79,12 @@ func Rail(t testing.TB) string {
 
 // Case is a black-box case's case.json.
 type Case struct {
+	// Args are rail's arguments; "$WORK" in one is the working directory.
 	Args []string `json:"args"`
+	// Files copies extra inputs into the working directory: each key is a
+	// destination relative to it, each value a source relative to the case
+	// directory (e.g. a pipeline shared by several cases).
+	Files map[string]string `json:"files"`
 	// Env adds to rail's environment; "$WORK" in a value is the working
 	// directory.
 	Env     map[string]string `json:"env"`
@@ -87,11 +92,12 @@ type Case struct {
 }
 
 // Signal is sent to rail's process group, as a terminal would, once the
-// file When (relative to the working directory) exists. Signals are sent
-// in order.
+// file When (relative to the working directory) exists and, if Contains is
+// set, holds that text. Signals are sent in order.
 type Signal struct {
-	When   string `json:"when"`
-	Signal string `json:"signal"` // INT, TERM or HUP
+	When     string `json:"when"`
+	Contains string `json:"contains"`
+	Signal   string `json:"signal"` // INT, TERM or HUP
 }
 
 var signalNames = map[string]syscall.Signal{
@@ -123,6 +129,15 @@ func RunCase(t *testing.T, caseDir string) {
 	if err := copyInputs(caseDir, work); err != nil {
 		t.Fatal(err)
 	}
+	for dst, src := range c.Files {
+		b, err := os.ReadFile(filepath.Join(caseDir, src))
+		if err != nil {
+			t.Fatalf("case.json files: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(work, dst), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	inputs := map[string]string{}
 	if err := readTree(work, "work", inputs); err != nil {
 		t.Fatal(err)
@@ -137,7 +152,11 @@ func RunCase(t *testing.T, caseDir string) {
 	for k, v := range c.Env {
 		env[k] = strings.ReplaceAll(v, "$WORK", work)
 	}
-	cmd := exec.Command(rail, c.Args...)
+	args := make([]string, len(c.Args))
+	for i, a := range c.Args {
+		args[i] = strings.ReplaceAll(a, "$WORK", work)
+	}
+	cmd := exec.Command(rail, args...)
 	cmd.Dir = work
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -205,12 +224,12 @@ func sendSignals(work string, pgid int, signals []Signal) error {
 		}
 		deadline := time.Now().Add(30 * time.Second)
 		for {
-			if _, err := os.Stat(filepath.Join(work, s.When)); err == nil {
+			if b, err := os.ReadFile(filepath.Join(work, s.When)); err == nil && strings.Contains(string(b), s.Contains) {
 				break
 			}
 			if time.Now().After(deadline) {
 				_ = syscall.Kill(-pgid, syscall.SIGKILL)
-				return fmt.Errorf("%s never appeared", s.When)
+				return fmt.Errorf("%s never appeared (or never held %q)", s.When, s.Contains)
 			}
 			time.Sleep(10 * time.Millisecond)
 		}

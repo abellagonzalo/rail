@@ -1,0 +1,19 @@
+run 20261212T143005Z-a1b2c3 started
+stage setup started
+stage setup completed in 100ms
+stage process_queue started
+[1] stage pick_issue started
+[1] stage pick_issue completed in 100ms
+[1] stage stop_if_empty started
+[1] stage stop_if_empty skipped in 100ms
+[1] stage create_worktree started
+[1] stage create_worktree completed in 100ms
+[1] stage implement started
+interrupt received: SIGINT
+[1] stage implement error (interrupted) in 400ms
+[1] stage remove_worktree [finally] started
+[1] stage remove_worktree [finally] completed in 100ms
+stage process_queue error (interrupted) in 1800ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: interrupted (exit 130) in 2500ms

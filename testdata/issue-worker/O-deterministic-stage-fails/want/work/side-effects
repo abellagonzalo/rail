@@ -1,0 +1,1 @@
+notify issue-worker failed: Cannot continue: pick_issue failed: exit code 1: pick-next-issue: open $WORK/queue.json: no such file or directory

@@ -1,0 +1,130 @@
+run 20261212T143005Z-a1b2c3 started
+stage setup started
+stage setup completed in 100ms
+stage process_queue started
+[1] stage pick_issue started
+[1] stage pick_issue completed in 100ms
+[1] stage stop_if_empty started
+[1] stage stop_if_empty skipped in 100ms
+[1] stage create_worktree started
+[1] stage create_worktree completed in 100ms
+[1] stage implement started
+[1] stage implement completed in 200ms
+[1] stage open_pr started
+[1] stage open_pr completed in 200ms
+[1] stage remove_worktree [finally] started
+[1] stage remove_worktree [finally] completed in 100ms
+[2] stage pick_issue started
+[2] stage pick_issue completed in 100ms
+[2] stage stop_if_empty started
+[2] stage stop_if_empty skipped in 100ms
+[2] stage create_worktree started
+[2] stage create_worktree completed in 100ms
+[2] stage implement started
+[2] stage implement completed in 200ms
+[2] stage open_pr started
+[2] stage open_pr completed in 200ms
+[2] stage remove_worktree [finally] started
+[2] stage remove_worktree [finally] completed in 100ms
+[3] stage pick_issue started
+[3] stage pick_issue completed in 100ms
+[3] stage stop_if_empty started
+[3] stage stop_if_empty skipped in 100ms
+[3] stage create_worktree started
+[3] stage create_worktree completed in 100ms
+[3] stage implement started
+[3] stage implement completed in 200ms
+[3] stage open_pr started
+[3] stage open_pr completed in 200ms
+[3] stage remove_worktree [finally] started
+[3] stage remove_worktree [finally] completed in 100ms
+[4] stage pick_issue started
+[4] stage pick_issue completed in 100ms
+[4] stage stop_if_empty started
+[4] stage stop_if_empty skipped in 100ms
+[4] stage create_worktree started
+[4] stage create_worktree completed in 100ms
+[4] stage implement started
+[4] stage implement completed in 200ms
+[4] stage open_pr started
+[4] stage open_pr completed in 200ms
+[4] stage remove_worktree [finally] started
+[4] stage remove_worktree [finally] completed in 100ms
+[5] stage pick_issue started
+[5] stage pick_issue completed in 100ms
+[5] stage stop_if_empty started
+[5] stage stop_if_empty skipped in 100ms
+[5] stage create_worktree started
+[5] stage create_worktree completed in 100ms
+[5] stage implement started
+[5] stage implement completed in 200ms
+[5] stage open_pr started
+[5] stage open_pr completed in 200ms
+[5] stage remove_worktree [finally] started
+[5] stage remove_worktree [finally] completed in 100ms
+[6] stage pick_issue started
+[6] stage pick_issue completed in 100ms
+[6] stage stop_if_empty started
+[6] stage stop_if_empty skipped in 100ms
+[6] stage create_worktree started
+[6] stage create_worktree completed in 100ms
+[6] stage implement started
+[6] stage implement completed in 200ms
+[6] stage open_pr started
+[6] stage open_pr completed in 200ms
+[6] stage remove_worktree [finally] started
+[6] stage remove_worktree [finally] completed in 100ms
+[7] stage pick_issue started
+[7] stage pick_issue completed in 100ms
+[7] stage stop_if_empty started
+[7] stage stop_if_empty skipped in 100ms
+[7] stage create_worktree started
+[7] stage create_worktree completed in 100ms
+[7] stage implement started
+[7] stage implement completed in 200ms
+[7] stage open_pr started
+[7] stage open_pr completed in 200ms
+[7] stage remove_worktree [finally] started
+[7] stage remove_worktree [finally] completed in 100ms
+[8] stage pick_issue started
+[8] stage pick_issue completed in 100ms
+[8] stage stop_if_empty started
+[8] stage stop_if_empty skipped in 100ms
+[8] stage create_worktree started
+[8] stage create_worktree completed in 100ms
+[8] stage implement started
+[8] stage implement completed in 200ms
+[8] stage open_pr started
+[8] stage open_pr completed in 200ms
+[8] stage remove_worktree [finally] started
+[8] stage remove_worktree [finally] completed in 100ms
+[9] stage pick_issue started
+[9] stage pick_issue completed in 100ms
+[9] stage stop_if_empty started
+[9] stage stop_if_empty skipped in 100ms
+[9] stage create_worktree started
+[9] stage create_worktree completed in 100ms
+[9] stage implement started
+[9] stage implement completed in 200ms
+[9] stage open_pr started
+[9] stage open_pr completed in 200ms
+[9] stage remove_worktree [finally] started
+[9] stage remove_worktree [finally] completed in 100ms
+[10] stage pick_issue started
+[10] stage pick_issue completed in 100ms
+[10] stage stop_if_empty started
+[10] stage stop_if_empty skipped in 100ms
+[10] stage create_worktree started
+[10] stage create_worktree completed in 100ms
+[10] stage implement started
+[10] stage implement completed in 200ms
+[10] stage open_pr started
+[10] stage open_pr completed in 200ms
+[10] stage remove_worktree [finally] started
+[10] stage remove_worktree [finally] completed in 100ms
+stage process_queue completed in 17200ms
+stage cap_reached started
+stage cap_reached completed in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: failed (exit 1) in 18100ms

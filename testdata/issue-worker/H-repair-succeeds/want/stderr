@@ -1,0 +1,28 @@
+run 20261212T143005Z-a1b2c3 started
+stage setup started
+stage setup completed in 100ms
+stage process_queue started
+[1] stage pick_issue started
+[1] stage pick_issue completed in 100ms
+[1] stage stop_if_empty started
+[1] stage stop_if_empty skipped in 100ms
+[1] stage create_worktree started
+[1] stage create_worktree completed in 100ms
+[1] stage implement started
+[1] stage implement completed in 300ms
+[1] stage open_pr started
+[1] stage open_pr completed in 200ms
+[1] stage remove_worktree [finally] started
+[1] stage remove_worktree [finally] completed in 100ms
+[2] stage pick_issue started
+[2] stage pick_issue completed in 100ms
+[2] stage stop_if_empty started
+[2] stage stop_if_empty completed in 100ms
+[2] stage remove_worktree [finally] started
+[2] stage remove_worktree [finally] skipped in 100ms
+stage process_queue completed in 2900ms
+stage cap_reached started
+stage cap_reached skipped in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: completed (exit 0) in 3800ms

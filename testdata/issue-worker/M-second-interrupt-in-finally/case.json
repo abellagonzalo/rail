@@ -1,0 +1,33 @@
+{
+  "args": [
+    "run",
+    "pipeline.yaml",
+    "--state-dir",
+    "state",
+    "--input",
+    "repo=org/app",
+    "--input",
+    "queue_file=$WORK/queue.json"
+  ],
+  "files": {
+    "pipeline.yaml": "../pipeline.yaml"
+  },
+  "env": {
+    "MOCK_PLAN": "$WORK/plan",
+    "MOCK_CALLS": "$WORK/calls.jsonl",
+    "FAKE_SIDE_EFFECTS": "$WORK/side-effects",
+    "FAKE_HANG_REMOVE": "1"
+  },
+  "signals": [
+    {
+      "when": "calls.jsonl",
+      "contains": "\"behaviour\":\"hang\"",
+      "signal": "INT"
+    },
+    {
+      "when": "state/runs/20261212T143005Z-a1b2c3/events.jsonl",
+      "contains": "\"type\":\"stage_started\",\"stage_id\":\"remove_worktree\"",
+      "signal": "INT"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "run",
+    "pipeline.yaml",
+    "--state-dir",
+    "state",
+    "--input",
+    "repo=org/app",
+    "--input",
+    "queue_file=$WORK/queue.json"
+  ],
+  "env": {
+    "MOCK_PLAN": "$WORK/plan",
+    "MOCK_CALLS": "$WORK/calls.jsonl",
+    "FAKE_SIDE_EFFECTS": "$WORK/side-effects"
+  }
+}

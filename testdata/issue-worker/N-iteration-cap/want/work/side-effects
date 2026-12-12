@@ -1,0 +1,11 @@
+remove $WORK/.rail-worktrees/issue-11
+remove $WORK/.rail-worktrees/issue-12
+remove $WORK/.rail-worktrees/issue-13
+remove $WORK/.rail-worktrees/issue-14
+remove $WORK/.rail-worktrees/issue-15
+remove $WORK/.rail-worktrees/issue-16
+remove $WORK/.rail-worktrees/issue-17
+remove $WORK/.rail-worktrees/issue-18
+remove $WORK/.rail-worktrees/issue-19
+remove $WORK/.rail-worktrees/issue-20
+notify issue-worker failed: Queue not drained after 10 iterations

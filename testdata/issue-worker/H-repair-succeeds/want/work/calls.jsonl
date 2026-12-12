@@ -1,0 +1,3 @@
+{"behaviour":"invalid-json","resume":null,"cwd":"$WORK/.rail-worktrees/issue-11","prompt":"Implement issue #11 in org/app:\nFix login redirect\n"}
+{"behaviour":"completed","resume":"mock-session-1","cwd":"$WORK/.rail-worktrees/issue-11","prompt":"The previous reply to this task was invalid.\nError:\n.structured_output: null result\nPrevious reply:\n{\"is_error\":false,\"result\":\"Sure! Here is what I did...\",\"session_id\":\"mock-session-1\",\"structured_output\":null,\"subtype\":\"success\",\"type\":\"result\"}\nReply again with a single JSON object and nothing else that fixes the error.\n"}
+{"behaviour":"completed","resume":"mock-session-1","cwd":"$WORK/.rail-worktrees/issue-11","prompt":"Open a pull request for branch mock branch.\n"}

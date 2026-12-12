@@ -1,0 +1,4 @@
+comment org/app#11: rail failed on implement (timeout): timed out after 2s
+remove $WORK/.rail-worktrees/issue-11
+remove $WORK/.rail-worktrees/issue-12
+notify issue-worker completed: 

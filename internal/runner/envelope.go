@@ -18,17 +18,26 @@ type Envelope struct {
 	Output  map[string]any
 }
 
-// MergedSchema is the base envelope schema with the `output` property's
-// definition replaced by outputSchema when it is set (§6.2).
+// MergedSchema is the schema an envelope must pass (§6.2). Without an
+// output schema it is the base envelope schema. With one, it is the anyOf
+// of two branches: a `completed` envelope whose `output` is outputSchema,
+// and a `needs-human` or `error` envelope whose `output` is any object.
 func MergedSchema(outputSchema map[string]any) map[string]any {
-	output := any(map[string]any{"type": "object"})
-	if outputSchema != nil {
-		output = outputSchema
+	if outputSchema == nil {
+		return envelopeSchema(map[string]any{"type": "string", "enum": []any{"completed", "needs-human", "error"}},
+			map[string]any{"type": "object"})
 	}
+	return map[string]any{"anyOf": []any{
+		envelopeSchema(map[string]any{"const": "completed"}, outputSchema),
+		envelopeSchema(map[string]any{"enum": []any{"needs-human", "error"}}, map[string]any{"type": "object"}),
+	}}
+}
+
+func envelopeSchema(status, output any) map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"status":  map[string]any{"type": "string", "enum": []any{"completed", "needs-human", "error"}},
+			"status":  status,
 			"message": map[string]any{"type": "string"},
 			"output":  output,
 		},
@@ -37,56 +46,88 @@ func MergedSchema(outputSchema map[string]any) map[string]any {
 	}
 }
 
-// CheckEnvelope validates v (a decoded JSON value) against the merged schema.
-// problems lists every validation error as "<instance path>: <message>",
-// in instance-path order; it is empty when v is a valid envelope. err is
-// set only when the merged schema itself does not compile.
+// CheckEnvelope validates v (a decoded JSON value) against the merged
+// schema (§6.2). Rather than report the anyOf as one failure, it checks the
+// base envelope schema and, unless the status is `needs-human` or `error`,
+// the `output` value against outputSchema, so that problems name the
+// properties at fault. problems lists every validation error as
+// "<instance path>: <message>", in instance-path order; it is empty when v
+// is a valid envelope. err is set only when a schema does not compile.
 func CheckEnvelope(v any, outputSchema map[string]any) (env Envelope, problems []string, err error) {
-	c := jsonschema.NewCompiler()
-	c.DefaultDraft(jsonschema.Draft2020)
-	// Round-trip the schema through JSON so its values have the types the
-	// compiler expects.
-	raw, err := json.Marshal(MergedSchema(outputSchema))
-	if err != nil {
+	if problems, err = validate(MergedSchema(nil), v, ""); err != nil {
 		return env, nil, err
 	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return env, nil, err
-	}
-	if err := c.AddResource("envelope.json", doc); err != nil {
-		return env, nil, err
-	}
-	sch, err := c.Compile("envelope.json")
-	if err != nil {
-		return env, nil, fmt.Errorf("output_schema: %v", err)
-	}
-	if verr := sch.Validate(v); verr != nil {
-		ve, ok := verr.(*jsonschema.ValidationError)
-		if !ok {
-			return env, []string{"/: " + verr.Error()}, nil
+	m, _ := v.(map[string]any)
+	// A non-object output is already a base problem.
+	output, isObject := m["output"].(map[string]any)
+	if status := m["status"]; outputSchema != nil && isObject && status != "needs-human" && status != "error" {
+		more, err := validate(outputSchema, output, "/output")
+		if err != nil {
+			return env, nil, err
 		}
-		for _, u := range ve.BasicOutput().Errors {
-			if u.Error == nil {
-				continue
-			}
-			loc := u.InstanceLocation
-			if loc == "" {
-				loc = "/"
-			}
-			problems = append(problems, loc+": "+u.Error.String())
-		}
+		problems = append(problems, more...)
+	}
+	if len(problems) > 0 {
 		sort.SliceStable(problems, func(i, j int) bool { return problems[i] < problems[j] })
-		if len(problems) == 0 {
-			problems = []string{"/: " + ve.Error()}
-		}
 		return env, problems, nil
 	}
-	m := v.(map[string]any)
 	env.Status = m["status"].(string)
 	env.Message = m["message"].(string)
 	env.Output = m["output"].(map[string]any)
 	return env, nil, nil
+}
+
+// validate checks v against schema and returns its problems, each
+// instance path prefixed with at (v's own path).
+func validate(schema any, v any, at string) ([]string, error) {
+	c := jsonschema.NewCompiler()
+	c.DefaultDraft(jsonschema.Draft2020)
+	// Round-trip the schema through JSON so its values have the types the
+	// compiler expects.
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if err := c.AddResource("envelope.json", doc); err != nil {
+		return nil, err
+	}
+	sch, err := c.Compile("envelope.json")
+	if err != nil {
+		return nil, fmt.Errorf("output_schema: %v", err)
+	}
+	verr := sch.Validate(v)
+	if verr == nil {
+		return nil, nil
+	}
+	ve, ok := verr.(*jsonschema.ValidationError)
+	if !ok {
+		return []string{instancePath(at, "") + ": " + verr.Error()}, nil
+	}
+	var problems []string
+	for _, u := range ve.BasicOutput().Errors {
+		if u.Error == nil {
+			continue
+		}
+		problems = append(problems, instancePath(at, u.InstanceLocation)+": "+u.Error.String())
+	}
+	sort.SliceStable(problems, func(i, j int) bool { return problems[i] < problems[j] })
+	if len(problems) == 0 {
+		problems = []string{instancePath(at, "") + ": " + ve.Error()}
+	}
+	return problems, nil
+}
+
+// instancePath is loc (a JSON pointer within the validated value) under at,
+// or "/" for the envelope's root.
+func instancePath(at, loc string) string {
+	if at+loc == "" {
+		return "/"
+	}
+	return at + loc
 }
 
 // ParseJSON parses b as exactly one JSON document.

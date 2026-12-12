@@ -67,9 +67,37 @@ func TestCheckEnvelopeOutputSchemaReplacesOutput(t *testing.T) {
 	}
 }
 
-func TestMergedSchemaIsBaseWithOutputReplaced(t *testing.T) {
-	b, _ := json.Marshal(runner.MergedSchema(map[string]any{"type": "object"}))
+func TestCheckEnvelopeOutputSchemaAppliesOnlyToCompleted(t *testing.T) {
+	schema := decode(t, `{"type":"object","properties":{"pr_url":{"type":"string"}},"required":["pr_url"]}`).(map[string]any)
+	for _, status := range []string{"needs-human", "error"} {
+		env, problems, err := runner.CheckEnvelope(decode(t, `{"status":"`+status+`","message":"why","output":{}}`), schema)
+		if err != nil || len(problems) != 0 {
+			t.Errorf("%s with output {}: err=%v problems=%q", status, err, problems)
+		}
+		if env.Status != status || env.Message != "why" {
+			t.Errorf("%s: envelope = %+v", status, env)
+		}
+	}
+	_, problems, _ := runner.CheckEnvelope(decode(t, `{"status":"error","message":"why","output":[]}`), schema)
+	if len(problems) != 1 || !strings.HasPrefix(problems[0], "/output: ") {
+		t.Errorf("error with non-object output: problems = %q", problems)
+	}
+}
+
+func TestMergedSchemaWithoutOutputSchemaIsBase(t *testing.T) {
+	b, _ := json.Marshal(runner.MergedSchema(nil))
 	want := `{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"type":"object"},"status":{"enum":["completed","needs-human","error"],"type":"string"}},"required":["status","message","output"],"type":"object"}`
+	if string(b) != want {
+		t.Errorf("merged = %s", b)
+	}
+}
+
+func TestMergedSchemaAppliesOutputSchemaToCompletedBranch(t *testing.T) {
+	b, _ := json.Marshal(runner.MergedSchema(map[string]any{"type": "object", "required": []any{"pr_url"}}))
+	want := `{"anyOf":[` +
+		`{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"required":["pr_url"],"type":"object"},"status":{"const":"completed"}},"required":["status","message","output"],"type":"object"},` +
+		`{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"type":"object"},"status":{"enum":["needs-human","error"]}},"required":["status","message","output"],"type":"object"}` +
+		`]}`
 	if string(b) != want {
 		t.Errorf("merged = %s", b)
 	}
