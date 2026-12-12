@@ -60,7 +60,7 @@ _Avoid_: Retry (rail never retries a stage that failed for any other reason)
 A failure the agent's CLI reports in its own structured output (a refusal, a turn limit, an auth failure), as opposed to an error the agent reports in its envelope.
 
 **Trigger**:
-The stage result that caused a hook to run, together with the id of the stage that produced it: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included).
+The stage result that caused a hook to run, together with the id of the stage that produced it: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included). Only `on_error` and `on_needs_human` hooks see it; a `finally` hook never does.
 
 **Reason**:
 Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, or the run was interrupted. Empty on every result that is not an error.
