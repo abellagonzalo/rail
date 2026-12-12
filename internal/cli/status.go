@@ -12,82 +12,93 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/store"
 )
 
-// statusCommand is `rail status <run_id> [--state-dir <dir>] [--json]` (§2.4).
-// It only reads state.json; it never rewrites it.
-func statusCommand(args []string, stdio Stdio) int {
-	var runID string
-	stateDir := ".rail"
-	asJSON := false
+type statusArgs struct {
+	runID    string
+	stateDir string
+	asJSON   bool
+}
+
+// parseStatusArgs accepts flags before or after the run id.
+func parseStatusArgs(args []string) (statusArgs, error) {
+	sa := statusArgs{stateDir: ".rail"}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !strings.HasPrefix(a, "-") || a == "-" {
-			if runID != "" {
-				return usageError(stdio, fmt.Sprintf("status: unexpected argument %q", a))
+			if sa.runID != "" {
+				return sa, errUsage{fmt.Sprintf("status: unexpected argument %q", a)}
 			}
-			runID = a
+			sa.runID = a
 			continue
 		}
 		name, value, hasValue := strings.Cut(a, "=")
 		switch name {
 		case "--json":
 			if hasValue {
-				return usageError(stdio, "flag --json takes no value")
+				return sa, errUsage{"flag --json takes no value"}
 			}
-			asJSON = true
+			sa.asJSON = true
 		case "--state-dir":
 			if !hasValue {
 				if i+1 >= len(args) {
-					return usageError(stdio, "flag --state-dir needs a value")
+					return sa, errUsage{"flag --state-dir needs a value"}
 				}
 				i++
 				value = args[i]
 			}
 			if value == "" {
-				return usageError(stdio, "flag --state-dir needs a value")
+				return sa, errUsage{"flag --state-dir needs a value"}
 			}
-			stateDir = value
+			sa.stateDir = value
 		default:
-			return usageError(stdio, fmt.Sprintf("unknown flag %s", name))
+			return sa, errUsage{fmt.Sprintf("unknown flag %s", name)}
 		}
 	}
-	if runID == "" {
-		return usageError(stdio, "status: missing run id")
+	if sa.runID == "" {
+		return sa, errUsage{"status: missing run id"}
 	}
-	unknown := func() int {
-		fmt.Fprintf(stdio.Err, "rail: unknown run id %s\n", runID)
-		return exitUsage
+	return sa, nil
+}
+
+// statusCommand is `rail status <run_id> [--state-dir <dir>] [--json]` (§2.4).
+// It only reads state.json; it never rewrites it.
+func statusCommand(args []string, stdio Stdio) int {
+	sa, err := parseStatusArgs(args)
+	if err != nil {
+		return usageError(stdio, err.Error())
+	}
+	fail := func(code int, format string, a ...any) int {
+		fmt.Fprintf(stdio.Err, "rail: "+format+"\n", a...)
+		return code
 	}
 	// A run id is a single path element; anything else names no run.
-	if runID == "." || runID == ".." || strings.ContainsRune(runID, filepath.Separator) {
-		return unknown()
+	if sa.runID == "." || sa.runID == ".." || strings.ContainsRune(sa.runID, filepath.Separator) {
+		return fail(exitUsage, "unknown run id %s", sa.runID)
 	}
 
 	wd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintf(stdio.Err, "rail: %v\n", err)
-		return exitFailed
+		return fail(exitFailed, "%v", err)
 	}
-	file := filepath.Join(abs(wd, stateDir), "runs", runID, "state.json")
+	file := store.StateFile(abs(wd, sa.stateDir), sa.runID)
 	raw, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return unknown()
+		return fail(exitUsage, "unknown run id %s", sa.runID)
 	}
 	if err != nil {
-		fmt.Fprintf(stdio.Err, "rail: cannot read %s: %v\n", file, pathCause(err))
-		return exitFailed
+		return fail(exitFailed, "cannot read %s: %v", file, pathCause(err))
 	}
-	if asJSON {
+	if sa.asJSON {
 		_, _ = stdio.Out.Write(raw)
 		return 0
 	}
 	var st engine.State
 	if err := json.Unmarshal(raw, &st); err != nil {
-		fmt.Fprintf(stdio.Err, "rail: cannot parse %s: %v\n", file, err)
-		return exitFailed
+		return fail(exitFailed, "cannot parse %s: %v", file, err)
 	}
-	writeStatus(stdio.Out, st, processAlive)
+	writeStatus(stdio.Out, st)
 	return 0
 }
 
@@ -101,10 +112,10 @@ func processAlive(pid int) bool {
 }
 
 // writeStatus prints the human summary of §2.4.
-func writeStatus(w io.Writer, st engine.State, alive func(pid int) bool) {
+func writeStatus(w io.Writer, st engine.State) {
 	fmt.Fprintf(w, "run %s %s\n", st.RunID, st.Pipeline.Name)
 	switch {
-	case st.Status == engine.RunRunning && alive(st.PID):
+	case st.Status == engine.RunRunning && processAlive(st.PID):
 		fmt.Fprintln(w, "status running")
 	case st.Status == engine.RunRunning:
 		fmt.Fprintln(w, "status running (process gone)")
@@ -122,7 +133,11 @@ func writeStatus(w io.Writer, st engine.State, alive func(pid int) bool) {
 	for _, s := range st.Stages {
 		fmt.Fprintln(w, stageLine(s))
 		for _, it := range s.Iterations {
-			line := fmt.Sprintf("  iteration %d %s", it.Iteration, deref(it.Exit, "running"))
+			exit := "running" // not finished yet
+			if it.Exit != nil {
+				exit = *it.Exit
+			}
+			line := fmt.Sprintf("  iteration %d %s", it.Iteration, exit)
 			if it.Trigger != nil {
 				line += fmt.Sprintf(" trigger=%s %s", it.Trigger.StageID, it.Trigger.Status)
 			}
@@ -163,11 +178,4 @@ func elapsedMS(from, to string) (int64, bool) {
 		return 0, false
 	}
 	return b.Sub(a).Milliseconds(), true
-}
-
-func deref(s *string, fallback string) string {
-	if s == nil {
-		return fallback
-	}
-	return *s
 }
