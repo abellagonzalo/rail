@@ -13,14 +13,14 @@ type Analysis struct {
 	// Refs is every context reference, in source order.
 	Refs []Ref
 	// Tests is every `<x> in stages` membership test, in source order.
-	Tests []Test
-	// Conjuncts are the stage ids X for which `"X" in stages` is a
+	Tests []MembershipTest
+	// TopGuards are the stage ids X for which `"X" in stages` is a
 	// top-level && conjunct of the whole expression (Guard form (a)).
-	Conjuncts []string
+	TopGuards []string
 }
 
-// Test is one `<x> in stages` membership test.
-type Test struct {
+// MembershipTest is one `<x> in stages` test.
+type MembershipTest struct {
 	Stage   string // the stage id when Literal
 	Literal bool   // the left side is a string literal
 	Column  int    // 1-based column (in runes) of the left side
@@ -28,7 +28,7 @@ type Test struct {
 
 // Analyze lists src's context references, each with the stage ids that
 // guard it inside the expression (Guard forms (b) and (c) of §9.4), its
-// membership tests and its top-level guard conjuncts.
+// membership tests and its top-level guards.
 func Analyze(src string) (*Analysis, error) {
 	config := newConfig()
 	tree, err := parser.ParseWithConfig(src, config)
@@ -55,7 +55,7 @@ func Analyze(src string) (*Analysis, error) {
 	sort.SliceStable(a.Tests, func(i, j int) bool { return a.Tests[i].Column < a.Tests[j].Column })
 	for _, c := range conjuncts(tree.Node) {
 		if id, ok := g.guardOf(c); ok {
-			a.Conjuncts = append(a.Conjuncts, id)
+			a.TopGuards = append(a.TopGuards, id)
 		}
 	}
 	return a, nil
@@ -86,7 +86,7 @@ func conjuncts(n ast.Node) []ast.Node {
 type guarder struct {
 	names  nonRoots
 	guards map[ast.Node][]string // reference node → guarding stage ids
-	tests  []Test
+	tests  []MembershipTest
 }
 
 // guardOf reports whether n is exactly `"X" in stages`, and X.
@@ -127,7 +127,7 @@ func (g *guarder) walk(n ast.Node, guards []string) {
 			return
 		}
 		if n.Operator == "in" && g.isStages(n.Right) {
-			t := Test{Column: leftmost(n.Left).Location().From + 1}
+			t := MembershipTest{Column: leftmost(n.Left).Location().From + 1}
 			if s, ok := n.Left.(*ast.StringNode); ok {
 				t.Stage, t.Literal = s.Value, true
 			}

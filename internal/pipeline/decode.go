@@ -31,6 +31,20 @@ func (es Errors) Error() string {
 	return strings.Join(msgs, "\n")
 }
 
+// Sort orders errors by position, then code (spec §9.5).
+func (es Errors) Sort() {
+	sort.SliceStable(es, func(i, j int) bool {
+		a, b := es[i], es[j]
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		if a.Column != b.Column {
+			return a.Column < b.Column
+		}
+		return a.Code < b.Code
+	})
+}
+
 // Decode strictly decodes a pipeline file. Unknown keys, wrong types and
 // missing required fields are errors; all of them are reported at once.
 // Unless the file is not YAML, the pipeline is returned even with errors,
@@ -53,16 +67,7 @@ func Decode(src []byte) (*Pipeline, Errors) {
 		d.templates(doc.Content[0], "")
 	}
 	if len(d.errs) > 0 {
-		sort.SliceStable(d.errs, func(i, j int) bool {
-			a, b := d.errs[i], d.errs[j]
-			if a.Line != b.Line {
-				return a.Line < b.Line
-			}
-			if a.Column != b.Column {
-				return a.Column < b.Column
-			}
-			return a.Code < b.Code
-		})
+		d.errs.Sort()
 		return p, d.errs
 	}
 	return p, nil
@@ -132,7 +137,7 @@ func (d *decoder) fields(n *yaml.Node, path, what string, allowed ...string) (ma
 
 func (d *decoder) required(m map[string]*yaml.Node, parent *yaml.Node, path, key string) (*yaml.Node, bool) {
 	v, ok := m[key]
-	if !ok || v.Tag == "!!null" || (v.Kind == yaml.ScalarNode && v.Value == "" && v.Style == 0) {
+	if !ok || v.Tag == "!!null" || (v.Kind == yaml.ScalarNode && v.Value == "") {
 		d.fail(pos(parent), "missing-field", join(path, key), "%s is required", key)
 		return nil, false
 	}
@@ -299,7 +304,7 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 			s.Fields[k] = d.field(v, join(path, k))
 		}
 	}
-	for _, k := range []string{"run", "prompt", "cwd", "resume_session", "message"} {
+	for _, k := range TemplatedKeys {
 		if v, ok := m[k]; ok {
 			d.templated[v] = true
 		}
@@ -750,7 +755,7 @@ func (d *decoder) strings(n *yaml.Node, path, key string) []string {
 // quoted and written on one line: the raw text from the node's column is
 // matched against the value, rune by rune.
 func (d *decoder) field(n *yaml.Node, path string) Field {
-	f := Field{Pos: pos(n), Path: path, value: n.Value}
+	f := Field{Pos: pos(n), Path: path, Value: n.Value}
 	if n.Kind != yaml.ScalarNode || n.Line < 1 || n.Line > len(d.lines) {
 		return f
 	}

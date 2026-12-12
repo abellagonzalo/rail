@@ -4,8 +4,6 @@
 package validate
 
 import (
-	"sort"
-
 	"github.com/abellagonzalo/rail/internal/pipeline"
 )
 
@@ -21,15 +19,6 @@ func Validate(src []byte) (*pipeline.Pipeline, pipeline.Errors) {
 	if len(errs) == 0 {
 		return p, nil
 	}
-	sort.SliceStable(errs, func(i, j int) bool {
-		a, b := errs[i], errs[j]
-		if a.Line != b.Line {
-			return a.Line < b.Line
-		}
-		if a.Column != b.Column {
-			return a.Column < b.Column
-		}
-		return a.Code < b.Code
-	})
+	errs.Sort()
 	return nil, errs
 }

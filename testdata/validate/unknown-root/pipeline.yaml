@@ -4,3 +4,7 @@ stages:
   - id: a
     type: deterministic
     run: echo ${{ secrets.token }} ${{ loop.iteration }} ${{ trigger.message }}
+  - id: b
+    type: deterministic
+    if: '$env.stages != nil'
+    run: echo

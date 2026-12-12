@@ -53,7 +53,9 @@ func (l *lister) ref(n ast.Node) (Ref, bool) {
 			n = m.Node
 			continue
 		case *ast.IdentifierNode:
-			if !l.names.isRoot(m) {
+			// $env, expr-lang's handle on the whole context, is listed as a
+			// root of its own so that validate rejects it.
+			if !l.names.isRoot(m) && m.Value != "$env" {
 				return Ref{}, false
 			}
 			r := Ref{Root: m.Value, Column: m.Location().From + 1}

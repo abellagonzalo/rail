@@ -44,7 +44,7 @@ func TestAnalyzeGuards(t *testing.T) {
 		if got := strings.Join(reads, "\n"); got != tc.reads {
 			t.Errorf("%s: reads:\n--- got ---\n%s\n--- want ---\n%s", tc.src, got, tc.reads)
 		}
-		if got := strings.Join(a.Conjuncts, " "); got != tc.conjuncts {
+		if got := strings.Join(a.TopGuards, " "); got != tc.conjuncts {
 			t.Errorf("%s: conjuncts = %q, want %q", tc.src, got, tc.conjuncts)
 		}
 	}

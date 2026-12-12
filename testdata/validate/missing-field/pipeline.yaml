@@ -1,4 +1,8 @@
 version: 1
+name: ""
 stages:
   - id: a
     type: deterministic
+  - id: ""
+    type: deterministic
+    run: ""

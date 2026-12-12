@@ -10,19 +10,18 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
 
 	"github.com/abellagonzalo/rail/internal/expr"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/selector"
 )
 
-// scope is the stage list a stage sits in.
-type scope int
+// where is the kind of stage list a stage sits in, for the presence
+// model (§9.4) and the roots available there (§4.1).
+type where int
 
 const (
-	top scope = iota
+	top where = iota
 	body
 	loopOnError
 	loopOnNeedsHuman
@@ -32,17 +31,18 @@ const (
 	pipeFinally
 )
 
-func (s scope) inLoop() bool { return s >= body && s <= loopFinally }
+// inLoop: `loop` is available in the loop body and loop hooks (§4.1).
+func (w where) inLoop() bool { return w >= body && w <= loopFinally }
 
 // hasTrigger: `trigger` is available in on_error / on_needs_human at both
 // levels (§4.1).
-func (s scope) hasTrigger() bool {
-	return s == loopOnError || s == loopOnNeedsHuman || s == pipeOnError || s == pipeOnNeedsHuman
+func (w where) hasTrigger() bool {
+	return w == loopOnError || w == loopOnNeedsHuman || w == pipeOnError || w == pipeOnNeedsHuman
 }
 
 // place is where a stage sits: its list and its index in that list.
 type place struct {
-	scope scope
+	where where
 	index int
 }
 
@@ -93,33 +93,33 @@ func (c *checker) check() {
 	for _, l := range lists {
 		for i, s := range l.stages {
 			if _, dup := c.places[s.ID]; !dup && s.ID != "" {
-				c.places[s.ID] = place{l.scope, i}
+				c.places[s.ID] = place{l.where, i}
 			}
-			if l.scope == top && s.Type == pipeline.TypeLoop && c.loop < 0 {
+			if l.where == top && s.Type == pipeline.TypeLoop && c.loop < 0 {
 				c.loop = i
 			}
 		}
 	}
 	for _, l := range lists {
 		for i := range l.stages {
-			c.stage(&l.stages[i], place{l.scope, i})
+			c.stage(&l.stages[i], place{l.where, i})
 		}
 	}
 }
 
 type stageList struct {
-	scope  scope
+	where  where
 	stages []pipeline.Stage
 }
 
-// lists is every stage list of the pipeline with its scope. Only the
-// first top-level loop gives the loop scopes; a stray loop is already a
+// lists is every stage list of the pipeline with where it sits. Only the
+// first top-level loop gives the loop places; a stray loop is already a
 // loop-placement error and its lists are checked as top-level ones.
 func (c *checker) lists() []stageList {
 	out := []stageList{{top, c.p.Stages}}
-	hook := func(h *pipeline.Hook, sc scope) {
+	hook := func(h *pipeline.Hook, w where) {
 		if h != nil {
-			out = append(out, stageList{sc, h.Stages})
+			out = append(out, stageList{w, h.Stages})
 		}
 	}
 	for _, s := range c.p.Stages {
@@ -162,12 +162,12 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 	}
 }
 
-// templatedFields are the fields that hold ${{ }} (§4.6), in a stable order.
-func templatedFields(s *pipeline.Stage) []string {
-	keys := []string{}
-	for _, k := range []string{"run", "prompt", "cwd", "resume_session", "message"} {
-		if _, ok := s.Fields[k]; ok {
-			keys = append(keys, k)
+// templatedFields are a stage's templated fields (§4.6), in a stable order.
+func templatedFields(s *pipeline.Stage) []pipeline.Field {
+	var out []pipeline.Field
+	for _, k := range pipeline.TemplatedKeys {
+		if f, ok := s.Fields[k]; ok {
+			out = append(out, f)
 		}
 	}
 	var env []string
@@ -177,24 +177,10 @@ func templatedFields(s *pipeline.Stage) []string {
 		}
 	}
 	sort.Strings(env)
-	return append(keys, env...)
-}
-
-// fieldValue is the value of one of templatedFields.
-func fieldValue(s *pipeline.Stage, key string) string {
-	switch key {
-	case "run":
-		return s.Run
-	case "prompt":
-		return s.Prompt
-	case "cwd":
-		return s.Cwd
-	case "resume_session":
-		return s.ResumeSession
-	case "message":
-		return s.Message
+	for _, k := range env {
+		out = append(out, s.Fields[k])
 	}
-	return s.Env[strings.TrimPrefix(key, "env.")]
+	return out
 }
 
 func (c *checker) stage(s *pipeline.Stage, at place) {
@@ -208,14 +194,12 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 	var guards []string
 	if f, ok := s.Fields["if"]; ok && !strings.Contains(s.If, "${{") {
 		if a := c.compile(s.If, f, 0, "if"); a != nil {
-			guards = a.Conjuncts
+			guards = a.TopGuards
 			c.refs(a, f, 0, s.If, at, nil)
 		}
 	}
-	for _, key := range templatedFields(s) {
-		f := s.Fields[key]
-		value := fieldValue(s, key)
-		tmpls, err := expr.Templates(value)
+	for _, f := range templatedFields(s) {
+		tmpls, err := expr.Templates(f.Value)
 		if err != nil {
 			c.fail(f.At(0), "expr-syntax", f.Path, "%v", err)
 			continue
@@ -230,11 +214,10 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 
 // compile compiles one expression found at byte offset off of field f.
 func (c *checker) compile(src string, f pipeline.Field, off int, what string) *expr.Analysis {
-	if _, err := expr.Compile(src); err != nil {
-		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
-		return nil
-	}
 	a, err := expr.Analyze(src)
+	if err == nil {
+		_, err = expr.Compile(src)
+	}
 	if err != nil {
 		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
 		return nil
@@ -282,20 +265,20 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 		case "run":
 			keyOK("run", runKeys)
 		case "loop":
-			if !at.scope.inLoop() {
+			if !at.where.inLoop() {
 				fail("unknown-root", "loop is only available in the loop body and loop hooks")
 				continue
 			}
 			keyOK("loop", loopKeys)
 		case "trigger":
-			if !at.scope.hasTrigger() {
+			if !at.where.hasTrigger() {
 				fail("unknown-root", "trigger is only available in on_error and on_needs_human")
 				continue
 			}
 			keyOK("trigger", triggerKeys)
 		case "stages":
 			c.stageRead(r, at, append(append([]string(nil), guards...), r.Guards...), fail)
-		default:
+		default: // $env included: it would bypass every check
 			fail("unknown-root", "unknown root %q (allowed: inputs, env, run, loop, stages, trigger)", r.Root)
 		}
 	}
@@ -333,32 +316,32 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 // presence classifies a read from `from` of the stage at `to`, purely by
 // position (§9.4).
 func (c *checker) presence(from, to place) presence {
-	if from.scope == to.scope {
+	if from.where == to.where {
 		if to.index < from.index {
 			return always
 		}
 		return never
 	}
-	switch to.scope {
+	switch to.where {
 	case top:
 		switch {
-		case from.scope.inLoop():
+		case from.where.inLoop():
 			if to.index < c.loop {
 				return always
 			}
-		case from.scope >= pipeOnError:
+		case from.where == pipeOnError || from.where == pipeOnNeedsHuman || from.where == pipeFinally:
 			return maybe
 		}
 	case body:
-		if from.scope == loopOnError || from.scope == loopOnNeedsHuman || from.scope == loopFinally {
+		if from.where == loopOnError || from.where == loopOnNeedsHuman || from.where == loopFinally {
 			return maybe
 		}
 	case loopOnError, loopOnNeedsHuman:
-		if from.scope == loopFinally {
+		if from.where == loopFinally {
 			return maybe
 		}
 	case pipeOnError, pipeOnNeedsHuman:
-		if from.scope == pipeFinally {
+		if from.where == pipeFinally {
 			return maybe
 		}
 	}
@@ -402,16 +385,18 @@ func checkSchema(schema map[string]any) error {
 // "<instance path>: <message>".
 func leaves(ve *jsonschema.ValidationError, out *[]string) {
 	if len(ve.Causes) == 0 {
-		loc := "/" + strings.Join(ve.InstanceLocation, "/")
-		*out = append(*out, loc+": "+ve.ErrorKind.LocalizedString(printer))
+		// A leaf reads "at '<instance path>': <message>".
+		msg := strings.TrimPrefix(ve.Error(), "at ")
+		if loc, rest, ok := strings.Cut(msg, ": "); ok {
+			msg = strings.Trim(loc, "'") + ": " + rest
+		}
+		*out = append(*out, msg)
 		return
 	}
 	for _, c := range ve.Causes {
 		leaves(c, out)
 	}
 }
-
-var printer = message.NewPrinter(language.English)
 
 func oneLine(err error) error {
 	return fmt.Errorf("%s", strings.Join(strings.Fields(err.Error()), " "))

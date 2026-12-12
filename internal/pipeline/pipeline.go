@@ -19,18 +19,22 @@ type Field struct {
 	Path string // YAML path, e.g. stages[1].stages[2].prompt
 	// cols is the column of each rune of the value; nil unless the scalar
 	// is plain or quoted and written on one line.
-	cols  []int
-	value string
+	cols []int
+	// Value is the scalar's value, or "" when the node is not a scalar.
+	Value string
 }
+
+// TemplatedKeys are a stage's templated fields besides env.<KEY> (§4.6).
+var TemplatedKeys = []string{"run", "prompt", "cwd", "resume_session", "message"}
 
 // At is the position of the byte offset off in the field's value: inside
 // the value when the scalar is plain or single-line quoted, otherwise the
 // node's start (spec §9.5).
 func (f Field) At(off int) Pos {
-	if off < 0 || off > len(f.value) {
+	if off < 0 || off > len(f.Value) {
 		return f.Pos
 	}
-	i := utf8.RuneCountInString(f.value[:off])
+	i := utf8.RuneCountInString(f.Value[:off])
 	if i >= len(f.cols) {
 		return f.Pos
 	}

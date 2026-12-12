@@ -11,10 +11,26 @@
     },
     {
       "file": "pipeline.yaml",
-      "line": 3,
+      "line": 4,
       "column": 5,
       "code": "missing-field",
       "path": "stages[0].run",
+      "message": "run is required"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 5,
+      "code": "missing-field",
+      "path": "stages[1].id",
+      "message": "id is required"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 5,
+      "code": "missing-field",
+      "path": "stages[1].run",
       "message": "run is required"
     }
   ]
