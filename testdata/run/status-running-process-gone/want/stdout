@@ -1,0 +1,7 @@
+run 20261212T143005Z-a1b2c3 issue-worker
+status running (process gone)
+started 2026-12-12T14:30:05.123Z
+stage setup completed
+stage process_queue running
+  iteration 1 next_iteration trigger=implement needs-human
+  iteration 2 running

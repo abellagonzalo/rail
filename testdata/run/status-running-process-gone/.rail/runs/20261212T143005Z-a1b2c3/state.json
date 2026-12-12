@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 2147483646,
+  "pipeline": {
+    "name": "issue-worker",
+    "file": "/abs/path/pipeline.yaml"
+  },
+  "status": "running",
+  "exit_code": null,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": null,
+  "inputs": {},
+  "trigger": null,
+  "stages": [
+    {
+      "id": "setup",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.323Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": { "status": "completed", "message": "", "output": "", "session_id": null, "reason": null },
+      "iterations": null
+    },
+    {
+      "id": "process_queue",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.423Z",
+      "finished_at": null,
+      "duration_ms": null,
+      "exit_code": null,
+      "attempts": null,
+      "result": null,
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.523Z",
+          "finished_at": "2026-12-12T14:30:05.923Z",
+          "exit": "next_iteration",
+          "trigger": { "stage_id": "implement", "status": "needs-human", "message": "Which retry policy should be used?", "output": {}, "session_id": "mock-session-1", "reason": null },
+          "stages": []
+        },
+        {
+          "iteration": 2,
+          "started_at": "2026-12-12T14:30:06.023Z",
+          "finished_at": null,
+          "exit": null,
+          "trigger": null,
+          "stages": [
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:06.123Z",
+              "finished_at": null,
+              "duration_ms": null,
+              "exit_code": null,
+              "attempts": null,
+              "result": null,
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
