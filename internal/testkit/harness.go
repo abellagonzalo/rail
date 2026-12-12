@@ -1,0 +1,255 @@
+// Package testkit holds the black-box golden harness (spec §11.1) and, in
+// later slices, the helper programs of §11.3.
+//
+// Test packages blank-import it so that `go test ./... -update` is accepted
+// by every test binary.
+package testkit
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Update rewrites golden files instead of comparing against them.
+var Update = flag.Bool("update", false, "rewrite golden files")
+
+// Default seams (§11.2) for every black-box case; a case may override them.
+const (
+	DefaultClock  = "2026-12-12T14:30:05.123Z,100ms"
+	DefaultRandom = "a1b2c3"
+)
+
+var (
+	buildOnce sync.Once
+	binDir    string
+	buildErr  error
+)
+
+// ModuleRoot returns the repository root (the directory holding go.mod).
+func ModuleRoot(t testing.TB) string {
+	t.Helper()
+	out, err := exec.Command("go", "env", "GOMOD").Output()
+	if err != nil {
+		t.Fatalf("go env GOMOD: %v", err)
+	}
+	return filepath.Dir(strings.TrimSpace(string(out)))
+}
+
+// Rail builds the rail binary once per test process and returns its path.
+func Rail(t testing.TB) string {
+	t.Helper()
+	root := ModuleRoot(t)
+	buildOnce.Do(func() {
+		binDir, buildErr = os.MkdirTemp("", "rail-bin-")
+		if buildErr != nil {
+			return
+		}
+		cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "rail"), "./cmd/rail")
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
+		}
+	})
+	if buildErr != nil {
+		t.Fatal(buildErr)
+	}
+	return filepath.Join(binDir, "rail")
+}
+
+// Case is a black-box case's case.json.
+type Case struct {
+	Args []string          `json:"args"`
+	Env  map[string]string `json:"env"`
+}
+
+// RunCase runs one case directory: every file in it except case.json and
+// want/ is copied into a fresh working directory, rail runs there with the
+// case's args, and the outcome is compared with want/ (or written to it
+// under -update). The outcome is exit_code, stdout, stderr and, under work/,
+// every file the run created or changed in the working directory (the state
+// directory included), with the working directory replaced by $WORK and the
+// pid by 0.
+func RunCase(t *testing.T, caseDir string) {
+	t.Helper()
+	var c Case
+	raw, err := os.ReadFile(filepath.Join(caseDir, "case.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatalf("case.json: %v", err)
+	}
+
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := copyInputs(caseDir, work); err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]string{}
+	if err := readTree(work, "work", inputs); err != nil {
+		t.Fatal(err)
+	}
+
+	env := map[string]string{
+		"PATH":             os.Getenv("PATH"),
+		"RAIL_TEST_CLOCK":  DefaultClock,
+		"RAIL_TEST_RANDOM": DefaultRandom,
+	}
+	for k, v := range c.Env {
+		env[k] = v
+	}
+	cmd := exec.Command(Rail(t), c.Args...)
+	cmd.Dir = work
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	var exitErr *exec.ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		t.Fatalf("running rail: %v", err)
+	}
+
+	got := map[string]string{
+		"exit_code": fmt.Sprintf("%d\n", cmd.ProcessState.ExitCode()),
+		"stdout":    stdout.String(),
+		"stderr":    stderr.String(),
+	}
+	after := map[string]string{}
+	if err := readTree(work, "work", after); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range after {
+		if old, ok := inputs[name]; !ok || old != content {
+			got[name] = content
+		}
+	}
+	for name, content := range got {
+		got[name] = normalize(name, content, work)
+	}
+
+	wantDir := filepath.Join(caseDir, "want")
+	if *Update {
+		if err := writeTree(wantDir, got); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want := map[string]string{}
+	if _, err := os.Stat(wantDir); err != nil {
+		t.Fatalf("no goldens (run with -update to create them): %v", err)
+	}
+	if err := readTree(wantDir, "", want); err != nil {
+		t.Fatalf("reading goldens (run with -update to create them): %v", err)
+	}
+	compare(t, got, want)
+}
+
+func copyInputs(caseDir, work string) error {
+	return filepath.WalkDir(caseDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(caseDir, p)
+		if rel == "want" || rel == "case.json" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		dst := filepath.Join(work, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, b, 0o644)
+	})
+}
+
+// readTree adds every regular file under root to files, keyed by prefix/rel.
+func readTree(root, prefix string, files map[string]string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(filepath.Join(prefix, rel))] = string(b)
+		return nil
+	})
+}
+
+func writeTree(root string, files map[string]string) error {
+	if err := os.RemoveAll(root); err != nil {
+		return err
+	}
+	for name, content := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var pidField = regexp.MustCompile(`"pid": \d+`)
+
+func normalize(name, content, work string) string {
+	content = strings.ReplaceAll(content, work, "$WORK")
+	if strings.HasSuffix(name, "state.json") {
+		content = pidField.ReplaceAllString(content, `"pid": 0`)
+	}
+	return content
+}
+
+func compare(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	names := map[string]bool{}
+	for n := range got {
+		names[n] = true
+	}
+	for n := range want {
+		names[n] = true
+	}
+	sorted := make([]string, 0, len(names))
+	for n := range names {
+		sorted = append(sorted, n)
+	}
+	sort.Strings(sorted)
+	for _, n := range sorted {
+		g, inGot := got[n]
+		w, inWant := want[n]
+		switch {
+		case !inWant:
+			t.Errorf("unexpected file %s:\n%s", n, g)
+		case !inGot:
+			t.Errorf("missing file %s", n)
+		case g != w:
+			t.Errorf("%s differs\n--- got ---\n%s\n--- want ---\n%s", n, g, w)
+		}
+	}
+}

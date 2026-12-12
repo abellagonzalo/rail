@@ -1,0 +1,10 @@
+version: 1
+name: hello
+stages:
+  - id: greet
+    type: deterministic
+    cwd: sub
+    env:
+      GREETING: hello
+    timeout: 30s
+    run: 'echo "{\"greeting\": \"$GREETING\", \"dir\": \"$(basename "$PWD")\"}"; echo "a note" >&2'

@@ -1,0 +1,10 @@
+run 20261212T143005Z-a1b2c3 started
+stage auto_json started
+stage auto_json completed in 100ms
+stage auto_text started
+stage auto_text completed in 100ms
+stage always started
+stage always completed in 100ms
+stage never started
+stage never completed in 100ms
+run finished: completed (exit 0) in 900ms

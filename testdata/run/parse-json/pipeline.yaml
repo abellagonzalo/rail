@@ -1,0 +1,20 @@
+version: 1
+name: parse-json
+stages:
+  - id: auto_json
+    type: deterministic
+    run: 'echo "{\"n\": 1, \"items\": [true, null, \"x\"]}"'
+  - id: auto_text
+    type: deterministic
+    parse_json: auto
+    run: printf 'plain text\n'
+  - id: always
+    type: deterministic
+    parse_json: always
+    run: >-
+      echo '[1, 2.5, "three"]'
+  - id: never
+    type: deterministic
+    parse_json: never
+    run: >-
+      echo '{"kept": "as a string"}'

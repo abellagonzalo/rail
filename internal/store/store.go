@@ -1,0 +1,117 @@
+// Package store is the on-disk run directory (spec §8): run ids, state.json,
+// events.jsonl, the pipeline copy and logs. It implements engine.Store.
+package store
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/abellagonzalo/rail/internal/engine"
+)
+
+// RunID builds a run id from the run's start time and a 6-hex suffix (§8.1).
+func RunID(start time.Time, suffix string) string {
+	return start.UTC().Format("20060102T150405Z") + "-" + suffix
+}
+
+// RandomSuffix returns 6 random lowercase hex characters.
+func RandomSuffix() (string, error) {
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// Store is one run's directory, <state-dir>/runs/<run_id>/.
+type Store struct {
+	dir    string
+	events *os.File
+}
+
+var _ engine.Store = (*Store)(nil)
+
+// Create makes the run directory (and the state dir if missing), copies the
+// pipeline file into it and opens the event log. It fails if the run
+// directory already exists.
+func Create(stateDir, runID string, pipelineFile []byte) (*Store, error) {
+	runs := filepath.Join(stateDir, "runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(runs, runID)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Mkdir(filepath.Join(dir, "logs"), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pipeline.yaml"), pipelineFile, 0o644); err != nil {
+		return nil, err
+	}
+	events, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{dir: dir, events: events}, nil
+}
+
+// Dir is the run directory.
+func (s *Store) Dir() string { return s.dir }
+
+// Close closes the event log.
+func (s *Store) Close() error { return s.events.Close() }
+
+// SaveState writes state.json atomically: a temp file, then a rename.
+func (s *Store) SaveState(st engine.State) error {
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	tmp, err := os.CreateTemp(s.dir, ".state-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(s.dir, "state.json"))
+}
+
+// AppendEvent appends one line to events.jsonl.
+func (s *Store) AppendEvent(e engine.Event) error {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	_, err = s.events.Write(append(b, '\n'))
+	return err
+}
+
+// StageLogs returns the sink for logs/<iteration>_<stage_id>.<attempt>.<stream>.
+func (s *Store) StageLogs(iteration int, stageID string) engine.Logs {
+	return stageLogs{dir: filepath.Join(s.dir, "logs"), prefix: fmt.Sprintf("%d_%s", iteration, stageID)}
+}
+
+type stageLogs struct {
+	dir, prefix string
+}
+
+func (l stageLogs) Write(attempt int, stream string, data []byte) error {
+	name := fmt.Sprintf("%s.%d.%s", l.prefix, attempt, stream)
+	return os.WriteFile(filepath.Join(l.dir, name), data, 0o644)
+}

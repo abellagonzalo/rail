@@ -1,0 +1,179 @@
+// Package cli is rail's command line (spec §2): argument parsing, the test
+// seams of §11.2 and wiring the engine to its real ports.
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/proc"
+	"github.com/abellagonzalo/rail/internal/runner/shell"
+	"github.com/abellagonzalo/rail/internal/store"
+)
+
+// Stdio is the process's standard streams.
+type Stdio struct {
+	In  io.Reader
+	Out io.Writer
+	Err io.Writer
+}
+
+// Exit codes that do not come from a run (§2.1).
+const (
+	exitFailed = 1
+	exitUsage  = 2
+)
+
+const usage = `usage:
+  rail run <pipeline.yaml> [--state-dir <dir>]
+`
+
+// errUsage marks errors that print the usage text.
+type errUsage struct{ msg string }
+
+func (e errUsage) Error() string { return e.msg }
+
+// Main runs rail with args (without the program name) and env (KEY=VALUE),
+// and returns the process exit code.
+func Main(args []string, env []string, stdio Stdio) int {
+	if len(args) == 0 {
+		return usageError(stdio, "missing command")
+	}
+	switch args[0] {
+	case "run":
+		return runCommand(args[1:], env, stdio)
+	default:
+		return usageError(stdio, fmt.Sprintf("unknown command %q", args[0]))
+	}
+}
+
+func usageError(stdio Stdio, msg string) int {
+	fmt.Fprintf(stdio.Err, "rail: %s\n%s", msg, usage)
+	return exitUsage
+}
+
+type runArgs struct {
+	pipelineFile string
+	stateDir     string
+}
+
+// parseRunArgs accepts flags before or after the positional argument.
+func parseRunArgs(args []string) (runArgs, error) {
+	ra := runArgs{stateDir: ".rail"}
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			positional = append(positional, a)
+			continue
+		}
+		name, value, hasValue := strings.Cut(a, "=")
+		switch name {
+		case "--state-dir":
+			if !hasValue {
+				if i+1 >= len(args) {
+					return ra, errUsage{"flag --state-dir needs a value"}
+				}
+				i++
+				value = args[i]
+			}
+			if value == "" {
+				return ra, errUsage{"flag --state-dir needs a value"}
+			}
+			ra.stateDir = value
+		default:
+			return ra, errUsage{fmt.Sprintf("unknown flag %s", name)}
+		}
+	}
+	switch len(positional) {
+	case 0:
+		return ra, errUsage{"run: missing pipeline file"}
+	case 1:
+		ra.pipelineFile = positional[0]
+		return ra, nil
+	default:
+		return ra, errUsage{fmt.Sprintf("run: unexpected argument %q", positional[1])}
+	}
+}
+
+func runCommand(args []string, env []string, stdio Stdio) int {
+	ra, err := parseRunArgs(args)
+	if err != nil {
+		return usageError(stdio, err.Error())
+	}
+	fail := func(code int, format string, a ...any) int {
+		fmt.Fprintf(stdio.Err, "rail: "+format+"\n", a...)
+		return code
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return fail(exitFailed, "%v", err)
+	}
+	pipelineFile := abs(wd, ra.pipelineFile)
+	src, err := os.ReadFile(pipelineFile)
+	if err != nil {
+		return fail(exitUsage, "cannot read pipeline file %s: %v", ra.pipelineFile, pathCause(err))
+	}
+	p, errs := pipeline.Decode(src)
+	if len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprintf(stdio.Err, "%s:%d:%d: %s [%s]\n", ra.pipelineFile, e.Line, e.Column, e.Message, e.Code)
+		}
+		return exitUsage
+	}
+
+	seams, err := readSeams(env)
+	if err != nil {
+		return fail(exitUsage, "%v", err)
+	}
+	startedAt := seams.clock.Now()
+	runID := store.RunID(startedAt, seams.random)
+	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
+	if err != nil {
+		return fail(exitFailed, "cannot create run directory: %v", err)
+	}
+	defer st.Close()
+
+	out, err := engine.Run(context.Background(), engine.Config{
+		Pipeline:     p,
+		PipelineFile: pipelineFile,
+		RunID:        runID,
+		PID:          os.Getpid(),
+		StartedAt:    startedAt,
+		WorkDir:      wd,
+		Env:          env,
+	}, engine.Ports{
+		Runner: shell.New(proc.New()),
+		Store:  reporter{Store: st, w: stdio.Err},
+		Clock:  seams.clock,
+	})
+	if err != nil {
+		return fail(exitFailed, "%v", err)
+	}
+	return out.ExitCode
+}
+
+func abs(wd, p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(wd, p)
+}
+
+// pathCause drops the absolute path from a file error, so that messages
+// name the file as the user gave it.
+func pathCause(err error) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}

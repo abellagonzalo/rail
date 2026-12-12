@@ -1,0 +1,10 @@
+version: 1
+name: not-json
+stages:
+  - id: always
+    type: deterministic
+    parse_json: always
+    run: echo 'this is not JSON'
+  - id: after
+    type: deterministic
+    run: echo unreachable
