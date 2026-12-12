@@ -40,7 +40,7 @@ _Avoid_: Envelope (that is the agent's raw JSON reply), outcome
 The stage result that caused a hook to run: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included).
 
 **Reason**:
-Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, render, predicate, invalid output), the work itself reported it, a hook failed, or an abort was fired. Absent meaning (null) on every non-error result.
+Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, render, predicate, invalid output), the work itself reported it, a hook failed, or an abort was fired. Empty on every result that is not an error.
 
 **Abort**:
 A deliberate stop fired by a control stage: it skips every `on_error` hook, runs the `finally` hooks, and ends the run as failed.
