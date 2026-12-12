@@ -18,6 +18,12 @@ type Envelope struct {
 	Output  map[string]any
 }
 
+// unfinished are the envelope statuses that output_schema does not bind
+// (§6.2, ADR 0004).
+var unfinished = []any{"needs-human", "error"}
+
+func isUnfinished(status any) bool { return status == unfinished[0] || status == unfinished[1] }
+
 // MergedSchema is the schema an envelope must pass (§6.2). Without an
 // output schema it is the base envelope schema. With one, it is the anyOf
 // of two branches: a `completed` envelope whose `output` is outputSchema,
@@ -29,7 +35,7 @@ func MergedSchema(outputSchema map[string]any) map[string]any {
 	}
 	return map[string]any{"anyOf": []any{
 		envelopeSchema(map[string]any{"const": "completed"}, outputSchema),
-		envelopeSchema(map[string]any{"enum": []any{"needs-human", "error"}}, map[string]any{"type": "object"}),
+		envelopeSchema(map[string]any{"enum": unfinished}, map[string]any{"type": "object"}),
 	}}
 }
 
@@ -60,7 +66,7 @@ func CheckEnvelope(v any, outputSchema map[string]any) (env Envelope, problems [
 	m, _ := v.(map[string]any)
 	// A non-object output is already a base problem.
 	output, isObject := m["output"].(map[string]any)
-	if status := m["status"]; outputSchema != nil && isObject && status != "needs-human" && status != "error" {
+	if outputSchema != nil && isObject && !isUnfinished(m["status"]) {
 		more, err := validate(outputSchema, output, "/output")
 		if err != nil {
 			return env, nil, err

@@ -25,7 +25,7 @@ func main() {
 		fake.Fail("pick-next-issue: %s: %v", path, err)
 	}
 	if len(queue) == 0 {
-		print(map[string]any{"found": false})
+		writeJSON(map[string]any{"found": false})
 		return
 	}
 	issue := queue[0]
@@ -37,10 +37,11 @@ func main() {
 	if err := os.WriteFile(path, append(rest, '\n'), 0o644); err != nil {
 		fake.Fail("pick-next-issue: %v", err)
 	}
-	print(issue)
+	writeJSON(issue)
 }
 
-func print(v any) {
+// writeJSON prints v as one JSON line.
+func writeJSON(v any) {
 	if err := json.NewEncoder(os.Stdout).Encode(v); err != nil {
 		fake.Fail("pick-next-issue: %v", err)
 	}
