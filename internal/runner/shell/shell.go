@@ -44,7 +44,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		return failure(engine.ReasonExitCode, res.ExitCode, exitMessage(res))
 	}
 
-	out := engine.StageResult{Status: engine.StatusCompleted, ExitCode: res.ExitCode}
+	out := engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted}, ExitCode: res.ExitCode}
 	switch req.ParseJSON {
 	case pipeline.ParseJSONNever:
 		out.Output = trimNewline(res.Stdout)
@@ -65,7 +65,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 }
 
 func failure(reason string, exitCode *int, msg string) engine.StageResult {
-	return engine.StageResult{Status: engine.StatusError, Message: msg, Reason: &reason, ExitCode: exitCode}
+	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Reason: &reason}, ExitCode: exitCode}
 }
 
 func exitMessage(res runner.ProcResult) string {

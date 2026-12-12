@@ -57,11 +57,7 @@ const (
 // StageResult is what a runner returns: the five-key stage result (§5.1)
 // plus the record-only fields of §8.3.
 type StageResult struct {
-	Status    string
-	Message   string
-	Output    any
-	SessionID *string
-	Reason    *string
+	Result
 
 	ExitCode *int // subprocess stages only; nil when killed by a signal
 	Attempts *int // agent stages only

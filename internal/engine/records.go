@@ -71,6 +71,15 @@ type Result struct {
 	Reason    *string `json:"reason"`
 }
 
+// Event types (§8.4) emitted so far.
+const (
+	EventRunStarted        = "run_started"
+	EventStageStarted      = "stage_started"
+	EventStageFinished     = "stage_finished"
+	EventInterruptReceived = "interrupt_received"
+	EventRunFinished       = "run_finished"
+)
+
 // Event is one line of events.jsonl (§8.4).
 type Event struct {
 	Seq    int

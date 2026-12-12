@@ -77,12 +77,12 @@ func shellStage(id, run string) pipeline.Stage {
 
 func completed(output any) engine.StageResult {
 	zero := 0
-	return engine.StageResult{Status: engine.StatusCompleted, Output: output, ExitCode: &zero}
+	return engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted, Output: output}, ExitCode: &zero}
 }
 
 func failed(code int, msg string) engine.StageResult {
 	r := engine.ReasonExitCode
-	return engine.StageResult{Status: engine.StatusError, Message: msg, Reason: &r, ExitCode: &code}
+	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Reason: &r}, ExitCode: &code}
 }
 
 type harness struct {

@@ -28,19 +28,19 @@ func (r reporter) AppendEvent(e engine.Event) error {
 func eventLine(e engine.Event) (string, bool) {
 	get := func(k string) any { v, _ := e.Get(k); return v }
 	switch e.Type {
-	case "run_started":
+	case engine.EventRunStarted:
 		return fmt.Sprintf("run %v started", get("run_id")), true
-	case "stage_started":
+	case engine.EventStageStarted:
 		return stageName(e) + " started", true
-	case "stage_finished":
+	case engine.EventStageFinished:
 		line := fmt.Sprintf("%s %v", stageName(e), get("status"))
 		if r, ok := get("reason").(*string); ok && r != nil {
 			line += fmt.Sprintf(" (%s)", *r)
 		}
 		return line + fmt.Sprintf(" in %vms", get("duration_ms")), true
-	case "interrupt_received":
+	case engine.EventInterruptReceived:
 		return fmt.Sprintf("interrupt received: %v", get("signal")), true
-	case "run_finished":
+	case engine.EventRunFinished:
 		return fmt.Sprintf("run finished: %v (exit %v) in %vms", get("status"), get("exit_code"), get("duration_ms")), true
 	}
 	return "", false

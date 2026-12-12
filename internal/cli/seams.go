@@ -11,7 +11,7 @@ import (
 	"github.com/abellagonzalo/rail/internal/store"
 )
 
-// seams are the hidden test hooks of §11.2, or their real counterparts.
+// seams are the hidden test seams of §11.2, or their real counterparts.
 type seams struct {
 	clock  engine.Clock
 	random string // run-id suffix

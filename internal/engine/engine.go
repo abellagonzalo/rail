@@ -66,7 +66,7 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	if err := r.ports.Store.SaveState(r.state); err != nil {
 		return Outcome{}, err
 	}
-	if err := r.emit(cfg.StartedAt, "run_started",
+	if err := r.emit(cfg.StartedAt, EventRunStarted,
 		Field{"run_id", cfg.RunID},
 		Field{"schema_version", SchemaVersion},
 		Field{"pipeline", r.state.Pipeline},
@@ -101,9 +101,7 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage) (StageResult, err
 	if err := r.ports.Store.SaveState(r.state); err != nil {
 		return StageResult{}, err
 	}
-	if err := r.emit(startedAt, "stage_started",
-		Field{"stage_id", st.ID}, Field{"iteration", nil}, Field{"hook", nil},
-	); err != nil {
+	if err := r.emit(startedAt, EventStageStarted, stageFields(st.ID)...); err != nil {
 		return StageResult{}, err
 	}
 
@@ -126,21 +124,20 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage) (StageResult, err
 	rec.DurationMS = &dur
 	rec.ExitCode = res.ExitCode
 	rec.Attempts = res.Attempts
-	rec.Result = &Result{
-		Status:    res.Status,
-		Message:   res.Message,
-		Output:    res.Output,
-		SessionID: res.SessionID,
-		Reason:    res.Reason,
-	}
+	result := res.Result
+	rec.Result = &result
 	if err := r.ports.Store.SaveState(r.state); err != nil {
 		return StageResult{}, err
 	}
-	err := r.emit(finishedAt, "stage_finished",
-		Field{"stage_id", st.ID}, Field{"iteration", nil}, Field{"hook", nil},
-		Field{"status", res.Status}, Field{"reason", res.Reason}, Field{"duration_ms", dur},
-	)
+	err := r.emit(finishedAt, EventStageFinished, append(stageFields(st.ID),
+		Field{"status", res.Status}, Field{"reason", res.Reason}, Field{"duration_ms", dur})...)
 	return res, err
+}
+
+// stageFields are the fields every stage event starts with. Iteration and
+// hook are null for top-level stages.
+func stageFields(id string) []Field {
+	return []Field{{"stage_id", id}, {"iteration", nil}, {"hook", nil}}
 }
 
 func (r *run) finish(status string) (Outcome, error) {
@@ -153,7 +150,7 @@ func (r *run) finish(status string) (Outcome, error) {
 	if err := r.ports.Store.SaveState(r.state); err != nil {
 		return Outcome{}, err
 	}
-	err := r.emit(finishedAt, "run_finished",
+	err := r.emit(finishedAt, EventRunFinished,
 		Field{"status", status}, Field{"exit_code", code},
 		Field{"duration_ms", durationMS(r.cfg.StartedAt, finishedAt)},
 	)
