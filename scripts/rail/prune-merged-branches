@@ -1,0 +1,13 @@
+#!/bin/sh
+# prune-merged-branches
+# Deletes the local rail/issue-* branches whose remote branch is gone, i.e. whose
+# pull request was merged (the repo deletes merged branches). Branches never
+# pushed, or with an open pull request, are kept. Safe to run at any time.
+set -eu
+git fetch --quiet --prune origin >&2
+git worktree prune >&2
+git for-each-ref --format='%(refname:short) %(upstream:track)' 'refs/heads/rail/issue-*' |
+  while read -r branch track; do
+    [ "$track" = "[gone]" ] || continue
+    git branch -D "$branch" >&2 || true
+  done
