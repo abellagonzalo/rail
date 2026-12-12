@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# PROTOTYPE — mock of `claude -p --output-format json`, driven by a plan file.
+# Each invocation pops the first line of $MOCK_PLAN and behaves accordingly:
+#   completed | needs-human | error      valid envelope with that status
+#   invalid-json                          prose, not JSON (repairable)
+#   schema-mismatch                       envelope missing output fields (repairable)
+#   fatal                                 prints "usage limit reached" to stderr, exits 1
+#   cli-error                             CLI-level error JSON (is_error: true)
+#   hang                                  sleeps forever (timeout / interrupt cases)
+# Every call is appended to $MOCK_CALLS as one JSON line (args, resumed session,
+# prompt), so a fixture can assert fresh-vs-resume and repair prompts.
+set -euo pipefail
+: "${MOCK_PLAN:?}" "${MOCK_CALLS:?}"
+schema="{}" resume=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json-schema) schema="$2"; shift 2 ;;
+    --resume) resume="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+prompt="$(cat)"
+behaviour="$(head -n1 "$MOCK_PLAN")"; sed -i 1d "$MOCK_PLAN"
+n=$(( $(wc -l < "$MOCK_CALLS" 2>/dev/null || echo 0) + 1 ))
+session="${resume:-mock-session-$n}"
+jq -cn --arg b "$behaviour" --arg r "$resume" --arg p "$prompt" --arg cwd "$PWD" \
+  '{behaviour:$b, resume:(if $r=="" then null else $r end), cwd:$cwd, prompt:$p}' >> "$MOCK_CALLS"
+
+# Fill every required property of `output` with a string, from the schema rail passed.
+output() { jq -c '.properties.output | reduce (.required // [])[] as $k ({}; .[$k] = "mock \($k)")' <<<"$schema"; }
+reply() { # $1 = structured_output JSON
+  jq -cn --arg s "$session" --argjson so "$1" \
+    '{type:"result", subtype:"success", is_error:false, session_id:$s, result:"", structured_output:$so}'
+}
+case "$behaviour" in
+  completed)   reply "$(jq -cn --argjson o "$(output)" '{status:"completed", message:"done", output:$o}')" ;;
+  needs-human) reply '{"status":"needs-human","message":"Which retry policy should be used?","output":{}}' ;;
+  error)       reply '{"status":"error","message":"tests fail on main, cannot proceed","output":{}}' ;;
+  invalid-json) jq -cn --arg s "$session" '{type:"result", subtype:"success", is_error:false, session_id:$s, result:"Sure! Here is what I did...", structured_output:null}' ;;
+  schema-mismatch) reply '{"status":"completed","message":"done","output":{}}' ;;
+  fatal)       echo "Claude AI usage limit reached|1765555200" >&2; exit 1 ;;
+  cli-error)   jq -cn --arg s "$session" '{type:"result", subtype:"error_max_turns", is_error:true, session_id:$s, result:"Reached max turns"}'; exit 1 ;;
+  hang)        exec sleep 100000 ;;
+  *)           echo "mock-claude: plan exhausted or unknown behaviour '$behaviour'" >&2; exit 99 ;;
+esac

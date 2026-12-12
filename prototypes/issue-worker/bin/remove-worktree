@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# PROTOTYPE — stands in for `git worktree remove`; records the call.
+set -euo pipefail
+[ -n "${FAKE_HANG_REMOVE:-}" ] && exec sleep 100000
+rm -rf "$1"; echo "remove $1" >> "${FAKE_SIDE_EFFECTS:?}"

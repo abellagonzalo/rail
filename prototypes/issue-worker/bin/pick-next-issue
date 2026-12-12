@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# PROTOTYPE — pops the first issue from a JSON-array queue file.
+set -euo pipefail
+q="$1"
+if [ "$(jq length "$q")" -eq 0 ]; then echo '{"found":false}'; exit 0; fi
+jq -c '.[0] + {found:true}' "$q"; jq -c '.[1:]' "$q" > "$q.tmp" && mv "$q.tmp" "$q"

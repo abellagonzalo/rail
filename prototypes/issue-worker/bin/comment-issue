@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# PROTOTYPE — stands in for `gh issue comment`; records the call.
+set -euo pipefail
+[ -n "${FAKE_FAIL_COMMENT:-}" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+echo "comment $1#$2: $3" >> "${FAKE_SIDE_EFFECTS:?}"

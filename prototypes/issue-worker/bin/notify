@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# PROTOTYPE — stands in for a chat/email notification; records the call.
+set -euo pipefail
+echo "notify $*" >> "${FAKE_SIDE_EFFECTS:?}"

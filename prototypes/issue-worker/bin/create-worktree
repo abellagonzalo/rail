@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# PROTOTYPE — stands in for `git worktree add`.
+set -euo pipefail
+d="$1/issue-$2"; mkdir -p "$d"; jq -cn --arg p "$(cd "$d" && pwd)" '{path:$p}'

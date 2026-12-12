@@ -1,0 +1,147 @@
+# PROTOTYPE — throwaway. Written against the decisions on the wayfinder map
+# (issues #2–#8), NOT the baseline spec. rail does not exist yet; this file is
+# for reacting to, not running. Comments marked "FRICTION:" are the points
+# raised for discussion (see FINDINGS.md).
+version: 1
+name: issue-worker
+default_agent: claude
+
+inputs:
+  repo:
+    required: true
+  queue_file:            # prototype only: the fake issue queue (bin/pick-next-issue)
+    required: true
+  worktree_root:
+    default: ".rail-proto/worktrees"
+
+agents:
+  claude:
+    # FRICTION: profile commands take no ${{ }}, so the mock must be on PATH.
+    # The fixture harness prepends prototypes/issue-worker/bin to PATH.
+    cmd: ["mock-claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}"]
+    resume_cmd: ["mock-claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}", "--resume", "{{session_id}}"]
+    prompt_via: stdin
+    extract_path: ".structured_output"
+    session_id_path: ".session_id"
+    error_if: '.is_error or .subtype != "success"'
+    error_message_path: ".result"
+    fatal_patterns: ["usage limit reached", "rate_limit_error"]
+    max_repair_retries: 1
+
+stages:
+  - id: setup
+    type: deterministic
+    run: mkdir -p "${{ inputs.worktree_root }}"
+
+  - id: process_queue
+    type: loop
+    max_iterations: 10
+    stages:
+      - id: pick_issue
+        type: deterministic
+        run: pick-next-issue "${{ inputs.queue_file }}"
+        parse_json: always          # {"found": bool, "number"?: int, "title"?: string}
+
+      - id: stop_if_empty
+        type: control
+        if: "!stages.pick_issue.output.found"
+        action: break
+        message: "Queue empty"
+
+      - id: create_worktree
+        type: deterministic
+        run: create-worktree "${{ inputs.worktree_root }}" "${{ stages.pick_issue.output.number }}"
+        parse_json: always          # {"path": string}
+
+      - id: implement
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 45m
+        prompt: |
+          Implement issue #${{ stages.pick_issue.output.number }} in ${{ inputs.repo }}:
+          ${{ stages.pick_issue.output.title }}
+        output_schema:
+          type: object
+          properties:
+            summary: { type: string }
+            branch: { type: string }
+          required: [summary, branch]
+
+      - id: open_pr                 # follow-up stage: resumes implement's session
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 10m
+        resume_session: "${{ stages.implement.session_id }}"
+        prompt: |
+          Open a pull request for branch ${{ stages.implement.output.branch }}.
+        output_schema:
+          type: object
+          properties:
+            pr_url: { type: string }
+          required: [pr_url]
+
+    on_needs_human:
+      then: next_iteration
+      stages:
+        - id: comment_needs_human
+          type: deterministic
+          # FRICTION: pick_issue always ran if anything after it triggered, but
+          # pick_issue itself can't report needs-human, so this is safe. The
+          # author still has to reason about which stages may have run.
+          run: >-
+            comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
+            "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
+
+    on_error:
+      then: next_iteration          # a failed issue doesn't stop the queue...
+      stages:
+        - id: comment_error
+          type: deterministic
+          # FRICTION: pick_issue may itself be the trigger (exit_code -> output: null),
+          # so the hook has to guard before touching .output.number.
+          if: 'stages.pick_issue.output?.number != nil'
+          run: >-
+            comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}"
+            "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
+        - id: stop_on_quota         # ...but a quota/CLI failure does (control replaces `then`)
+          type: control
+          if: 'trigger.reason in ["fatal_pattern", "cli_error"]'
+          action: abort
+          message: "Agent unavailable: ${{ trigger.message }}"
+
+    finally:
+      stages:
+        - id: remove_worktree
+          type: deterministic
+          # FRICTION: create_worktree is absent after a break or an early error.
+          # Which spelling is right under the strict-access AST patch?
+          #   stages?.create_worktree?.status == "completed"     (?. on a map key)
+          #   "create_worktree" in stages                          (membership)
+          if: 'stages?.create_worktree?.status == "completed"'
+          run: remove-worktree "${{ stages.create_worktree.output.path }}"
+
+  # Treat hitting the cap as failure (ADR 0002: the cap itself is a clean exit).
+  - id: cap_reached
+    type: control
+    if: 'stages.process_queue.output.exit == "max_iterations"'
+    action: abort
+    message: "Queue not drained after 10 iterations"
+
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: >-
+        notify "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
+
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      # FRICTION: an abort (stop_on_quota, cap_reached) skips notify_failure
+      # (ADR 0002), and trigger is null here after an abort, so the only place
+      # the quota message survives is the loop's own result message.
+      run: >-
+        notify "issue-worker finished: run=${{ run.status }}
+        loop=${{ stages?.process_queue?.output?.exit ?? "not reached" }}
+        ${{ stages?.process_queue?.message ?? "" }}"
