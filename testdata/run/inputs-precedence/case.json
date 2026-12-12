@@ -1,0 +1,6 @@
+{"args": ["run", "pipeline.yaml",
+  "--input-file", "inputs.json",
+  "--input", "cli_beats_file=cli",
+  "--input=required_from_cli=x=y",
+  "--input", "json_from_cli:={\"n\": 1.5, \"ok\": true, \"list\": [null]}",
+  "--input", "split_on_first=a:=b"]}

@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -120,7 +121,7 @@ func (d *decoder) str(n *yaml.Node, path, key string) (string, bool) {
 }
 
 func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
-	m, ok := d.fields(n, "", "the pipeline", "version", "name", "stages")
+	m, ok := d.fields(n, "", "the pipeline", "version", "name", "inputs", "stages")
 	if !ok {
 		return
 	}
@@ -137,6 +138,9 @@ func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
 	}
 	if v, ok := d.required(m, n, "", "name"); ok {
 		p.Name, _ = d.str(v, "name", "name")
+	}
+	if v, ok := m["inputs"]; ok {
+		p.Inputs = d.inputs(v, "inputs")
 	}
 	d.ids = map[string]bool{}
 	if v, ok := d.required(m, n, "", "stages"); ok {
@@ -169,7 +173,7 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 		return Stage{}, false
 	}
 	s := Stage{Pos: pos(n), Timeout: DefaultTimeout, ParseJSON: ParseJSONAuto}
-	m, _ := d.fields(n, path, "a stage", "id", "type", "run", "cwd", "env", "timeout", "parse_json")
+	m, _ := d.fields(n, path, "a stage", "id", "type", "if", "run", "cwd", "env", "timeout", "parse_json")
 
 	if v, ok := d.required(m, n, path, "id"); ok {
 		if id, ok := d.str(v, join(path, "id"), "id"); ok {
@@ -190,6 +194,14 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 			default:
 				s.Type = t
 			}
+		}
+	}
+	if v, ok := m["if"]; ok {
+		// A YAML boolean is the expression of the same text.
+		if v.Kind != yaml.ScalarNode || (v.Tag != "!!str" && v.Tag != "!!bool") {
+			d.fail(pos(v), "wrong-type", join(path, "if"), "if must be a string")
+		} else {
+			s.If = v.Value
 		}
 	}
 	if s.Type == TypeDeterministic {
@@ -222,6 +234,86 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 		}
 	}
 	return s, true
+}
+
+func (d *decoder) inputs(n *yaml.Node, path string) []Input {
+	if n.Kind != yaml.MappingNode {
+		d.fail(pos(n), "wrong-type", path, "inputs must be a mapping")
+		return nil
+	}
+	var out []Input
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		ipath := join(path, k.Value)
+		in := Input{Pos: pos(k), Name: k.Value}
+		if v.Kind != yaml.MappingNode {
+			d.fail(pos(v), "wrong-type", ipath, "an input must be a mapping")
+			continue
+		}
+		m, _ := d.fields(v, ipath, "an input", "required", "default")
+		if r, ok := m["required"]; ok {
+			if r.Kind != yaml.ScalarNode || r.Tag != "!!bool" {
+				d.fail(pos(r), "wrong-type", join(ipath, "required"), "required must be a boolean")
+			} else {
+				in.Required = r.Value == "true"
+			}
+		}
+		if def, ok := m["default"]; ok {
+			var raw any
+			if err := def.Decode(&raw); err != nil {
+				d.fail(pos(def), "wrong-type", join(ipath, "default"), "default must be a JSON value: %v", err)
+			} else if val, err := jsonValue(raw); err != nil {
+				d.fail(pos(def), "wrong-type", join(ipath, "default"), "default must be a JSON value: %v", err)
+			} else {
+				in.HasDefault = true
+				in.Default = val
+			}
+		}
+		out = append(out, in)
+	}
+	return out
+}
+
+// jsonValue converts a decoded YAML value to the JSON value model.
+func jsonValue(v any) (any, error) {
+	switch v := v.(type) {
+	case nil, bool, string:
+		return v, nil
+	case float64:
+		if math.IsInf(v, 0) || math.IsNaN(v) {
+			return nil, fmt.Errorf("%v is not a JSON number", v)
+		}
+		return v, nil
+	case int:
+		return float64(v), nil
+	case int64:
+		return float64(v), nil
+	case uint64:
+		return float64(v), nil
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			y, err := jsonValue(x)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = y
+		}
+		return out, nil
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			y, err := jsonValue(x)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = y
+		}
+		return out, nil
+	case map[any]any:
+		return nil, fmt.Errorf("object keys must be strings")
+	}
+	return nil, fmt.Errorf("unsupported value of type %T", v)
 }
 
 func (d *decoder) env(n *yaml.Node, path string) map[string]string {

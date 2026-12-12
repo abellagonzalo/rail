@@ -1,0 +1,14 @@
+version: 1
+name: render-error
+inputs:
+  optional: {}
+stages:
+  - id: opted_in
+    type: deterministic
+    run: echo "[${{ inputs.optional ?? "" }}]"
+  - id: broken
+    type: deterministic
+    run: echo "${{ inputs.optional }}"
+  - id: never_reached
+    type: deterministic
+    run: echo never

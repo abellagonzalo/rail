@@ -1,0 +1,1 @@
+{"absent":null,"cli_beats_file":"cli","file_beats_default":"file","json_from_cli":{"list":[null],"n":1.5,"ok":true},"only_default":{"from":"yaml"},"required_from_cli":"x=y","split_on_first":"a:=b"}

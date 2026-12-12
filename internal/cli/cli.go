@@ -32,7 +32,7 @@ const (
 )
 
 const usage = `usage:
-  rail run <pipeline.yaml> [--state-dir <dir>]
+  rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]
 `
 
 // errUsage marks errors that print the usage text.
@@ -62,6 +62,8 @@ func usageError(stdio Stdio, msg string) int {
 type runArgs struct {
 	pipelineFile string
 	stateDir     string
+	inputs       []string // --input arguments, in order
+	inputFile    string
 }
 
 // parseRunArgs accepts flags before or after the positional argument.
@@ -76,20 +78,33 @@ func parseRunArgs(args []string) (runArgs, error) {
 		}
 		name, value, hasValue := strings.Cut(a, "=")
 		switch name {
-		case "--state-dir":
-			if !hasValue {
-				if i+1 >= len(args) {
-					return ra, errUsage{"flag --state-dir needs a value"}
-				}
-				i++
-				value = args[i]
-			}
-			if value == "" {
-				return ra, errUsage{"flag --state-dir needs a value"}
-			}
-			ra.stateDir = value
+		case "--state-dir", "--input", "--input-file":
 		default:
 			return ra, errUsage{fmt.Sprintf("unknown flag %s", name)}
+		}
+		if !hasValue {
+			if i+1 >= len(args) {
+				return ra, errUsage{fmt.Sprintf("flag %s needs a value", name)}
+			}
+			i++
+			value = args[i]
+		}
+		if value == "" {
+			return ra, errUsage{fmt.Sprintf("flag %s needs a value", name)}
+		}
+		switch name {
+		case "--state-dir":
+			ra.stateDir = value
+		case "--input":
+			if _, _, _, ok := splitInput(value); !ok {
+				return ra, errUsage{fmt.Sprintf("flag --input needs key=value or key:=<json>, got %q", value)}
+			}
+			ra.inputs = append(ra.inputs, value)
+		case "--input-file":
+			if ra.inputFile != "" {
+				return ra, errUsage{"flag --input-file may be given only once"}
+			}
+			ra.inputFile = value
 		}
 	}
 	switch len(positional) {
@@ -129,6 +144,13 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		}
 		return exitUsage
 	}
+	inputs, inErrs := resolveInputs(p.Inputs, ra.inputs, ra.inputFile, wd)
+	if len(inErrs) > 0 {
+		for _, e := range inErrs {
+			fmt.Fprintf(stdio.Err, "rail: %s [%s]\n", e.msg, e.code)
+		}
+		return exitUsage
+	}
 
 	seams, err := readSeams(env)
 	if err != nil {
@@ -150,6 +172,7 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		StartedAt:    startedAt,
 		WorkDir:      wd,
 		Env:          env,
+		Inputs:       inputs,
 	}, engine.Ports{
 		Runner: shell.New(proc.New()),
 		Store:  reporter{Store: st, w: stdio.Err},

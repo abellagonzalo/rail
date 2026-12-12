@@ -1,0 +1,19 @@
+version: 1
+name: inputs-precedence
+inputs:
+  only_default:
+    default: { from: yaml }
+  file_beats_default:
+    default: yaml
+  cli_beats_file:
+    default: yaml
+  required_from_cli:
+    required: true
+  json_from_cli: {}
+  split_on_first:
+    required: true
+  absent: {}
+stages:
+  - id: show
+    type: deterministic
+    run: echo '${{ inputs }}'

@@ -52,6 +52,8 @@ const (
 	ReasonExitCode      = "exit_code"
 	ReasonTimeout       = "timeout"
 	ReasonInvalidOutput = "invalid_output"
+	ReasonRender        = "render"
+	ReasonPredicate     = "predicate"
 )
 
 // StageResult is what a runner returns: the five-key stage result (§5.1)

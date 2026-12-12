@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage first started
+stage first completed in 100ms
+stage broken started
+stage broken error (predicate) in 100ms
+run finished: failed (exit 1) in 500ms

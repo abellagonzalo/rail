@@ -14,7 +14,17 @@ type Pos struct {
 type Pipeline struct {
 	Version int
 	Name    string
+	Inputs  []Input // in declaration order
 	Stages  []Stage
+}
+
+// Input is one declared input (§2.2).
+type Input struct {
+	Pos        Pos
+	Name       string
+	Required   bool
+	HasDefault bool
+	Default    any // a JSON value: nil, bool, float64, string, []any or map[string]any
 }
 
 // Stage types.
@@ -37,6 +47,7 @@ type Stage struct {
 	Pos  Pos
 	ID   string
 	Type string
+	If   string // a bare expression (§4.5); empty when the stage sets none
 
 	// deterministic and agent stages
 	Cwd     string

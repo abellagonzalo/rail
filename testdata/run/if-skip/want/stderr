@@ -1,0 +1,8 @@
+run 20261212T143005Z-a1b2c3 started
+stage probe started
+stage probe completed in 100ms
+stage skipped started
+stage skipped skipped in 100ms
+stage after started
+stage after completed in 100ms
+run finished: completed (exit 0) in 700ms
