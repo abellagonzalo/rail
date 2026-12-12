@@ -3,6 +3,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -68,4 +69,17 @@ func FormatDuration(d time.Duration) string {
 func FirstLine(b []byte) string {
 	line, _, _ := strings.Cut(string(b), "\n")
 	return strings.TrimSuffix(line, "\r")
+}
+
+// ExitMessage words a non-zero exit (§6.5): "exit code 2: <first stderr
+// line, else first stdout line>".
+func ExitMessage(res ProcResult) string {
+	line := FirstLine(res.Stderr)
+	if line == "" {
+		line = FirstLine(res.Stdout)
+	}
+	if res.ExitCode == nil {
+		return "killed by a signal: " + line
+	}
+	return fmt.Sprintf("exit code %d: %s", *res.ExitCode, line)
 }

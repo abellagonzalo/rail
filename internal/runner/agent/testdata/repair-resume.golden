@@ -1,0 +1,9 @@
+The previous reply to this task was invalid.
+Error:
+/: additional properties 'extra' not allowed
+/: missing property 'message'
+/output/summary: got number, want string
+/status: value must be one of 'completed', 'needs-human', 'error'
+Previous reply:
+{"extra":"<&>","output":{"summary":3},"status":"done"}
+Reply again with a single JSON object and nothing else that fixes the error.

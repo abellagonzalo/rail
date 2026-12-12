@@ -3,7 +3,9 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"sort"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -85,4 +87,20 @@ func CheckEnvelope(v any, outputSchema map[string]any) (env Envelope, problems [
 	env.Message = m["message"].(string)
 	env.Output = m["output"].(map[string]any)
 	return env, nil, nil
+}
+
+// ParseJSON parses b as exactly one JSON document.
+func ParseJSON(b []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		if err == io.EOF {
+			return nil, errors.New("empty output")
+		}
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("more than one JSON document")
+	}
+	return v, nil
 }

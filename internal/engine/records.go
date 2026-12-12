@@ -93,10 +93,11 @@ type Result struct {
 	Reason    *string `json:"reason"`
 }
 
-// Event types (§8.4) emitted so far.
+// Event types (§8.4).
 const (
 	EventRunStarted        = "run_started"
 	EventStageStarted      = "stage_started"
+	EventStageAttempt      = "stage_attempt"
 	EventStageStop         = "stage_stop"
 	EventStageFinished     = "stage_finished"
 	EventIterationStarted  = "iteration_started"

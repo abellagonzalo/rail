@@ -1,0 +1,1 @@
+{"args": ["run", "pipeline.yaml"], "env": {"MOCK_PLAN": "$WORK/plan", "MOCK_CALLS": "$WORK/calls.jsonl"}}

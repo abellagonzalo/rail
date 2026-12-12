@@ -12,10 +12,12 @@ type Pos struct {
 
 // Pipeline is a decoded pipeline file.
 type Pipeline struct {
-	Version int
-	Name    string
-	Inputs  []Input // in declaration order
-	Stages  []Stage
+	Version      int
+	Name         string
+	DefaultAgent string
+	Inputs       []Input // in declaration order
+	Agents       map[string]*AgentProfile
+	Stages       []Stage
 
 	// Pipeline hooks (§3); nil when absent. They have no `then`.
 	OnError      *Hook
@@ -59,9 +61,36 @@ type Input struct {
 	Default    any // a JSON value: nil, bool, float64, string, []any or map[string]any
 }
 
+// AgentProfile is how one agent CLI is invoked (§3.1).
+type AgentProfile struct {
+	Pos              Pos
+	Name             string
+	Cmd              []string
+	ResumeCmd        []string // nil when absent
+	PromptVia        string   // PromptViaArg or PromptViaStdin
+	InjectSchema     bool
+	Env              map[string]string
+	ExtractPath      string // gojq selectors; empty when unset
+	SessionIDPath    string
+	ErrorIf          string
+	ErrorMessagePath string
+	FatalPatterns    []string // Go RE2 regexes
+	MaxRepairRetries int
+}
+
+// prompt_via modes.
+const (
+	PromptViaArg   = "arg"
+	PromptViaStdin = "stdin"
+)
+
+// DefaultMaxRepairRetries is a profile's max_repair_retries when it sets none.
+const DefaultMaxRepairRetries = 1
+
 // Stage types.
 const (
 	TypeDeterministic = "deterministic"
+	TypeAgent         = "agent"
 	TypeControl       = "control"
 	TypeLoop          = "loop"
 )
@@ -93,8 +122,13 @@ type Stage struct {
 	ParseJSON string
 	Envelope  bool
 	// OutputSchema is the stage's output_schema as a JSON value; nil when
-	// absent. Only with Envelope.
+	// absent. Deterministic stages have one only with Envelope.
 	OutputSchema map[string]any
+
+	// agent stages
+	Agent         string // the profile's name, default_agent resolved
+	Prompt        string // templated
+	ResumeSession string // templated; empty when unset
 
 	// control stages
 	Action  string

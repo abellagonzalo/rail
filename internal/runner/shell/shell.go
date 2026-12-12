@@ -2,12 +2,8 @@
 package shell
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -44,7 +40,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		return *stopped
 	}
 	if res.ExitCode == nil || *res.ExitCode != 0 {
-		return failure(engine.ReasonExitCode, res.ExitCode, exitMessage(res))
+		return failure(engine.ReasonExitCode, res.ExitCode, runner.ExitMessage(res))
 	}
 
 	if req.Envelope {
@@ -56,13 +52,13 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	case pipeline.ParseJSONNever:
 		out.Output = trimNewline(res.Stdout)
 	case pipeline.ParseJSONAlways:
-		v, err := parseJSON(res.Stdout)
+		v, err := runner.ParseJSON(res.Stdout)
 		if err != nil {
 			return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid JSON on stdout: "+err.Error())
 		}
 		out.Output = v
 	default: // auto
-		if v, err := parseJSON(res.Stdout); err == nil {
+		if v, err := runner.ParseJSON(res.Stdout); err == nil {
 			out.Output = v
 		} else {
 			out.Output = trimNewline(res.Stdout)
@@ -74,7 +70,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 // envelopeResult reads an exit-0 stdout as an envelope (§3.2). There are
 // no repair retries for deterministic stages.
 func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.StageResult {
-	v, err := parseJSON(res.Stdout)
+	v, err := runner.ParseJSON(res.Stdout)
 	if err != nil {
 		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+err.Error())
 	}
@@ -115,33 +111,6 @@ func stopResult(res runner.ProcResult, timeout time.Duration) *engine.StageResul
 
 func failure(reason string, exitCode *int, msg string) engine.StageResult {
 	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Reason: &reason}, ExitCode: exitCode}
-}
-
-func exitMessage(res runner.ProcResult) string {
-	line := runner.FirstLine(res.Stderr)
-	if line == "" {
-		line = runner.FirstLine(res.Stdout)
-	}
-	if res.ExitCode == nil {
-		return "killed by a signal: " + line
-	}
-	return fmt.Sprintf("exit code %d: %s", *res.ExitCode, line)
-}
-
-// parseJSON parses b as exactly one JSON document.
-func parseJSON(b []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		if err == io.EOF {
-			return nil, errors.New("empty output")
-		}
-		return nil, err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("more than one JSON document")
-	}
-	return v, nil
 }
 
 func trimNewline(b []byte) string {

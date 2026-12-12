@@ -83,3 +83,35 @@ func TestTemplates(t *testing.T) {
 		t.Errorf("second = %+v, want Expr \"}}\" (quoted) at offset 27", got[1])
 	}
 }
+
+func TestRenderSession(t *testing.T) {
+	ctx := map[string]any{"stages": map[string]any{"a": map[string]any{
+		"session_id": "s-1", "none": nil, "empty": "", "n": 3.0, "obj": map[string]any{},
+	}}}
+	ok := map[string]string{
+		"":                                  "",
+		"${{ stages.a.session_id }}":        "s-1",
+		"${{ stages.a.none }}":              "", // null selects cmd
+		"${{ stages.a.empty }}":             "",
+		"literal":                           "literal",
+		"id-${{ stages.a.session_id }}":     "id-s-1", // not alone: an ordinary template
+		"$${{ stages.a.session_id }}":       "${{ stages.a.session_id }}",
+		"${{ stages.a.none ?? \"fresh\" }}": "fresh",
+	}
+	for src, want := range ok {
+		got, err := expr.RenderSession(src, ctx)
+		if err != nil || got != want {
+			t.Errorf("%q: got %q, %v; want %q", src, got, err, want)
+		}
+	}
+	for _, src := range []string{
+		"${{ stages.a.n }}",
+		"${{ stages.a.obj }}",
+		"x ${{ stages.a.none }}", // null inside text is the ordinary error
+		"${{ stages.b.session_id }}",
+	} {
+		if got, err := expr.RenderSession(src, ctx); err == nil {
+			t.Errorf("%q: got %q, want an error", src, got)
+		}
+	}
+}

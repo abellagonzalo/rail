@@ -1,0 +1,81 @@
+Implement issue #11
+
+---
+Reply with a single JSON object and nothing else: no prose, no Markdown code fences.
+It must validate against this JSON Schema:
+{
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "type": "string"
+    },
+    "output": {
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "needs-human",
+        "error"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "message",
+    "output"
+  ],
+  "type": "object"
+}
+Set "status" to "completed" when the task is done, "needs-human" when you cannot continue without a person, or "error" when the task failed. Put a one-line summary in "message".
+
+---
+The previous reply to this task was invalid.
+Error:
+invalid character 'S' looking for beginning of value
+Previous reply:
+Sure! Here is what I did...
+Reply again with a single JSON object and nothing else that fixes the error.
+It must validate against this JSON Schema:
+{
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "type": "string"
+    },
+    "output": {
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "needs-human",
+        "error"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "message",
+    "output"
+  ],
+  "type": "object"
+}
