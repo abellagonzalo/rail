@@ -84,6 +84,10 @@ How a loop ended: by a break, by reaching its iteration cap, by aborting, or by 
 The data that predicates and templates evaluate against: inputs, environment, the run's status (and, once the pipeline's final cleanup starts, its outcome), loop state, stage results and trigger.
 _Avoid_: Scope, state (state is what is persisted to disk)
 
+**Guard**:
+A check of the form `"<id>" in stages` that asks whether a stage has run, making it legal to read a stage that may not have run (a loop-body stage from a hook, a top-level stage from a pipeline hook).
+_Avoid_: Null check (`?.` and `??` guard only against null, not against a stage that never ran)
+
 ## Records
 
 **Run state**:
