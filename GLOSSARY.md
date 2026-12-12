@@ -60,7 +60,7 @@ _Avoid_: Retry (rail never retries a stage that failed for any other reason)
 A failure the agent's CLI reports in its own structured output (a refusal, a turn limit, an auth failure), as opposed to an error the agent reports in its envelope.
 
 **Trigger**:
-The stage result that caused a hook to run: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included).
+The stage result that caused a hook to run, together with the id of the stage that produced it: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included).
 
 **Reason**:
 Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, or the run was interrupted. Empty on every result that is not an error.
@@ -81,7 +81,7 @@ _Avoid_: Kill, terminate
 How a loop ended: by a break, by reaching its iteration cap, by aborting, or by being interrupted.
 
 **Context**:
-The data that predicates and templates evaluate against: inputs, environment, run status, loop state, stage results and trigger.
+The data that predicates and templates evaluate against: inputs, environment, the run's status (and, once the pipeline's final cleanup starts, its outcome), loop state, stage results and trigger.
 _Avoid_: Scope, state (state is what is persisted to disk)
 
 ## Records
