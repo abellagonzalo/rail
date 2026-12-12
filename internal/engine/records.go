@@ -97,6 +97,7 @@ type Result struct {
 const (
 	EventRunStarted        = "run_started"
 	EventStageStarted      = "stage_started"
+	EventStageStop         = "stage_stop"
 	EventStageFinished     = "stage_finished"
 	EventIterationStarted  = "iteration_started"
 	EventIterationFinished = "iteration_finished"

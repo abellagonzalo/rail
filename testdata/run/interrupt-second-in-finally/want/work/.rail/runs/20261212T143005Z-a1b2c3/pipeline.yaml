@@ -1,0 +1,15 @@
+version: 1
+name: second-interrupt
+stages:
+  - id: work
+    type: deterministic
+    run: sleep 30 & touch started; wait
+finally:
+  stages:
+    - id: remove
+      type: deterministic
+      # Ignores SIGTERM: only the second interrupt's SIGKILL stops it.
+      run: trap "" TERM; sleep 30 & touch in-finally; wait
+    - id: summary
+      type: deterministic
+      run: echo never > summary.txt

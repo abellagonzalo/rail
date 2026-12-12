@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/expr"
@@ -30,6 +31,9 @@ type Ports struct {
 	Runner StageRunner
 	Store  Store
 	Clock  Clock
+	// Interrupts delivers the name of each SIGINT, SIGTERM or SIGHUP rail
+	// receives (§5.7), e.g. "SIGINT". May be nil.
+	Interrupts <-chan string
 }
 
 // Outcome is how a run ended.
@@ -52,6 +56,7 @@ const (
 	ExitBreak         = "break"
 	ExitMaxIterations = "max_iterations"
 	ExitAbort         = "abort"
+	ExitInterrupted   = "interrupted"
 )
 
 // Hook levels of the hook_triggered event.
@@ -70,6 +75,19 @@ type run struct {
 
 	loopIdx int      // the loop's index in state.Stages, while it runs
 	loopIDs []string // stages present from the current iteration (§4.3)
+
+	// runDecided is set once the pipeline's finally starts: `run` then
+	// holds the outcome decided so far (§4.2).
+	runDecided bool
+
+	// Interrupts (§5.7). The first cancels interrupted, the second closes
+	// force. mu guards signals and every event emitted.
+	mu          sync.Mutex
+	signals     []string
+	interrupted context.Context
+	interrupt   context.CancelFunc
+	force       chan struct{}
+	watchErr    error // an event the interrupt watcher could not store
 }
 
 // placement is where a stage list runs: in or out of the loop, in or out of a hook.
@@ -89,14 +107,17 @@ type listEnd struct {
 type endKind int
 
 const (
-	endDone    endKind = iota // every stage completed or was skipped
-	endControl                // a control stage fired (or the loop was aborted by one)
-	endStop                   // a stage ended needs-human or error
+	endDone      endKind = iota // every stage completed or was skipped
+	endControl                  // a control stage fired (or the loop was aborted by one)
+	endStop                     // a stage ended needs-human or error
+	endInterrupt                // an interrupt was received (§5.7)
 )
 
 // Run executes the pipeline: its top-level stages, then its hooks (§5).
 func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
-	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}}
+	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}, force: make(chan struct{})}
+	r.interrupted, r.interrupt = context.WithCancel(context.Background())
+	defer r.interrupt()
 	inputs := cfg.Inputs
 	if inputs == nil {
 		inputs = map[string]any{}
@@ -128,9 +149,15 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	); err != nil {
 		return Outcome{}, err
 	}
+	stopWatching := r.watchInterrupts()
+	defer stopWatching()
+	// Stages outside finally stop on the first interrupt.
+	stageCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(r.interrupted, cancel)()
 
 	p := cfg.Pipeline
-	end, err := r.runList(ctx, p.Stages, placement{})
+	end, err := r.runList(stageCtx, p.Stages, placement{})
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -145,7 +172,7 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 		if trig.Status == StatusNeedsHuman {
 			status = RunNeedsHuman
 		}
-		_, hookEnd, err := r.runTriggeredHook(ctx, p.OnError, p.OnNeedsHuman, levelPipeline, placement{}, trig)
+		_, hookEnd, err := r.runTriggeredHook(stageCtx, p.OnError, p.OnNeedsHuman, levelPipeline, placement{}, trig)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -154,6 +181,11 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 		}
 	}
 
+	if r.isInterrupted() {
+		status, message = RunInterrupted, r.interruptMessage()
+	}
+
+	r.runDecided = true
 	r.context["run"] = map[string]any{"status": status, "message": message}
 	failed, err := r.runFinally(ctx, p.Finally, levelPipeline, placement{})
 	if err != nil {
@@ -162,15 +194,115 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	if failed {
 		status = RunFailed
 	}
+	if r.isInterrupted() { // 130 beats 1 (§2.1)
+		status = RunInterrupted
+	}
+	stopWatching()
 	return r.finish(status)
 }
 
+// watchInterrupts receives interrupts until the returned function is
+// called (§5.7): each emits interrupt_received; the first cancels
+// r.interrupted, the second closes r.force.
+func (r *run) watchInterrupts() (stop func()) {
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-quit:
+				return
+			case sig, ok := <-r.ports.Interrupts:
+				if !ok {
+					return
+				}
+				r.mu.Lock()
+				r.signals = append(r.signals, sig)
+				n := len(r.signals)
+				if err := r.emitLocked(r.ports.Clock.Now(), EventInterruptReceived,
+					Field{"signal", sig}, Field{"count", n}); err != nil && r.watchErr == nil {
+					r.watchErr = err
+				}
+				switch n {
+				case 1:
+					r.interrupt()
+				case 2:
+					close(r.force)
+				}
+				r.mu.Unlock()
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(quit)
+			<-done
+		})
+	}
+}
+
+func (r *run) isInterrupted() bool { return r.interrupted.Err() != nil }
+
+func (r *run) isForced() bool {
+	select {
+	case <-r.force:
+		return true
+	default:
+		return false
+	}
+}
+
+// interruptMessage is "interrupted by <SIG>", naming the signal that
+// stopped the stage: the second once the run was forced, else the first.
+func (r *run) interruptMessage() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case len(r.signals) == 0:
+		return "interrupted"
+	case len(r.signals) >= 2 && r.isForced():
+		return "interrupted by " + r.signals[1]
+	default:
+		return "interrupted by " + r.signals[0]
+	}
+}
+
+// interruptedResult is the result of a loop an interrupt ended.
+func (r *run) interruptedResult() Result {
+	reason := ReasonInterrupted
+	return Result{Status: StatusError, Message: r.interruptMessage(), Reason: &reason}
+}
+
+// syncRun refreshes `run` before an expression is read (§4.2): outside the
+// pipeline's finally it is running, or interrupted once an interrupt was
+// received.
+func (r *run) syncRun() {
+	if r.runDecided {
+		return
+	}
+	status := RunRunning
+	if r.isInterrupted() {
+		status = RunInterrupted
+	}
+	r.context["run"] = map[string]any{"status": status, "message": ""}
+}
+
 // runList runs a stage list in order until a stage stops it (§5.2).
+//
+// An interrupt ends the list at the next stage boundary, whatever the
+// stage's result (§5.7).
 func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc placement) (listEnd, error) {
 	for _, st := range stages {
+		if r.isInterrupted() {
+			return listEnd{kind: endInterrupt}, nil
+		}
 		res, action, err := r.runStage(ctx, st, sc)
 		if err != nil {
 			return listEnd{}, err
+		}
+		if r.isInterrupted() {
+			return listEnd{kind: endInterrupt}, nil
 		}
 		if action != "" {
 			return listEnd{kind: endControl, action: action, message: res.Message}, nil
@@ -208,16 +340,21 @@ func (r *run) runTriggeredHook(ctx context.Context, onError, onNeedsHuman *pipel
 }
 
 // runFinally runs every stage of a finally hook, best-effort (§5.6), and
-// reports whether any of them failed.
+// reports whether any of them failed. A first interrupt does not stop it;
+// a second one skips its remaining stages (§5.7).
 func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc placement) (bool, error) {
-	if h == nil || len(h.Stages) == 0 {
+	if h == nil || len(h.Stages) == 0 || r.isForced() {
 		return false, nil
 	}
+	ctx = context.WithoutCancel(ctx)
 	if err := r.emitHookTriggered(level, pipeline.HookFinally, sc, nil); err != nil {
 		return false, err
 	}
 	failed := false
 	for _, st := range h.Stages {
+		if r.isForced() {
+			break
+		}
 		res, _, err := r.runStage(ctx, st, placement{iteration: sc.iteration, hook: pipeline.HookFinally})
 		if err != nil {
 			return false, err
@@ -279,6 +416,16 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 		if fired {
 			action = st.Action
 		}
+		if res.Reason != nil && *res.Reason == ReasonInterrupted {
+			res.Message = r.interruptMessage()
+		}
+	}
+	for _, stop := range res.Stops {
+		if err := r.emit(r.ports.Clock.Now(), EventStageStop,
+			Field{"stage_id", st.ID}, Field{"iteration", iterationValue(sc)},
+			Field{"step", stop.Step}, Field{"cause", stop.Cause}); err != nil {
+			return res, "", err
+		}
 	}
 
 	finishedAt := r.ports.Clock.Now()
@@ -306,6 +453,7 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 // execute evaluates the stage's `if`, renders its templated fields and
 // runs it (§5.2 steps 1–3). fired is set when a control stage fired.
 func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res StageResult, fired bool) {
+	r.syncRun()
 	if ok, res := r.predicate(st); !ok {
 		return res, false
 	}
@@ -343,6 +491,7 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		Envelope:     st.Envelope,
 		OutputSchema: st.OutputSchema,
 		Logs:         r.ports.Store.StageLogs(sc.iteration, st.ID),
+		Force:        r.force,
 	}), false
 }
 
@@ -365,6 +514,7 @@ func (r *run) predicate(st pipeline.Stage) (ok bool, res StageResult) {
 // runLoop runs the loop's iterations (§5.4) and returns the loop's own
 // result. action is abort when a control abort ended the loop.
 func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, string, error) {
+	r.syncRun()
 	if ok, res := r.predicate(st); !ok {
 		return res, "", nil
 	}
@@ -374,6 +524,10 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 	controlAbort := false
 
 	for loopExit == "" {
+		if r.isInterrupted() { // start no further iterations
+			loopExit, result = ExitInterrupted, r.interruptedResult()
+			break
+		}
 		if iterations == st.MaxIterations {
 			loopExit = ExitMaxIterations
 			result = Result{Status: StatusCompleted}
@@ -461,6 +615,10 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 		}
 		if failed && !controlAbort {
 			hookFailed()
+		}
+		if r.isInterrupted() {
+			itExit, loopExit, controlAbort = ExitInterrupted, ExitInterrupted, false
+			result = r.interruptedResult()
 		}
 
 		finishedAt := r.ports.Clock.Now()
@@ -581,7 +739,16 @@ func iterationValue(sc placement) any {
 func (r *run) finish(status string) (Outcome, error) {
 	finishedAt := r.ports.Clock.Now()
 	fin := FormatTime(finishedAt)
+	if r.watchErr != nil {
+		return Outcome{}, r.watchErr
+	}
 	code := exitCodes[status]
+	if r.isInterrupted() {
+		r.mu.Lock()
+		sig := r.signals[0]
+		r.mu.Unlock()
+		r.state.Signal = &sig
+	}
 	r.state.Status = status
 	r.state.ExitCode = &code
 	r.state.FinishedAt = &fin
@@ -596,6 +763,12 @@ func (r *run) finish(status string) (Outcome, error) {
 }
 
 func (r *run) emit(ts time.Time, typ string, fields ...Field) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.emitLocked(ts, typ, fields...)
+}
+
+func (r *run) emitLocked(ts time.Time, typ string, fields ...Field) error {
 	r.seq++
 	return r.ports.Store.AppendEvent(Event{Seq: r.seq, TS: ts, Type: typ, Fields: fields})
 }

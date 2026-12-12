@@ -8,19 +8,21 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/proc"
 	"github.com/abellagonzalo/rail/internal/store"
 )
 
 // seams are the hidden test seams of §11.2, or their real counterparts.
 type seams struct {
 	clock  engine.Clock
-	random string // run-id suffix
+	random string        // run-id suffix
+	grace  time.Duration // both waits of the stop sequence (§7.2)
 }
 
 var hex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
 
 func readSeams(env []string) (seams, error) {
-	s := seams{clock: realClock{}}
+	s := seams{clock: realClock{}, grace: proc.DefaultGrace}
 	vars := map[string]string{}
 	for _, kv := range env {
 		if k, v, ok := strings.Cut(kv, "="); ok {
@@ -33,6 +35,13 @@ func readSeams(env []string) (seams, error) {
 			return s, fmt.Errorf("invalid RAIL_TEST_CLOCK %q: %v", v, err)
 		}
 		s.clock = c
+	}
+	if v, ok := vars["RAIL_TEST_STOP_GRACE"]; ok {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return s, fmt.Errorf("invalid RAIL_TEST_STOP_GRACE %q: want a positive duration", v)
+		}
+		s.grace = d
 	}
 	if v, ok := vars["RAIL_TEST_RANDOM"]; ok {
 		if !hex6.MatchString(v) {

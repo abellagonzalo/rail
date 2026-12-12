@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage slow started
+stage slow error (timeout) in 300ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: failed (exit 1) in 800ms

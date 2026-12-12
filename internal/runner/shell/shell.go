@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
@@ -28,7 +29,9 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	ctx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
 
-	res, err := r.proc.Spawn(ctx, []string{"sh", "-c", req.Run}, req.Cwd, req.Env, nil)
+	res, err := r.proc.Spawn(ctx, runner.Command{
+		Args: []string{"sh", "-c", req.Run}, Cwd: req.Cwd, Env: req.Env, Force: req.Force,
+	})
 	if err != nil {
 		return failure(engine.ReasonExitCode, nil, fmt.Sprintf("cannot start: %v", err))
 	}
@@ -37,8 +40,8 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		_ = req.Logs.Write(0, "stderr", res.Stderr)
 	}
 
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return failure(engine.ReasonTimeout, nil, "timed out after "+runner.FormatDuration(req.Timeout))
+	if stopped := stopResult(res, req.Timeout); stopped != nil {
+		return *stopped
 	}
 	if res.ExitCode == nil || *res.ExitCode != 0 {
 		return failure(engine.ReasonExitCode, res.ExitCode, exitMessage(res))
@@ -91,6 +94,23 @@ func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.S
 		out.Reason = &r
 	}
 	return out
+}
+
+// stopResult is the result of a subprocess that rail stopped (§5.7, §7.2),
+// or nil when it was not stopped. The last step's cause decides the reason;
+// stdout is not parsed. The engine words an interrupted stage's message.
+func stopResult(res runner.ProcResult, timeout time.Duration) *engine.StageResult {
+	if len(res.Stops) == 0 {
+		return nil
+	}
+	out := failure(engine.ReasonInterrupted, res.ExitCode, "interrupted")
+	if res.Stops[len(res.Stops)-1].Cause == runner.CauseTimeout {
+		out = failure(engine.ReasonTimeout, res.ExitCode, "timed out after "+runner.FormatDuration(timeout))
+	}
+	for _, st := range res.Stops {
+		out.Stops = append(out.Stops, engine.Stop{Step: st.Step, Cause: st.Cause})
+	}
+	return &out
 }
 
 func failure(reason string, exitCode *int, msg string) engine.StageResult {

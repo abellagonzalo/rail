@@ -1,0 +1,25 @@
+version: 1
+name: interrupt
+stages:
+  - id: work
+    type: deterministic
+    # Records which signals reach it: only rail's SIGTERM should.
+    run: |
+      trap 'echo INT >> got-signals' INT
+      trap 'echo TERM >> got-signals; exit 143' TERM
+      sleep 30 &
+      touch started
+      wait
+  - id: never
+    type: deterministic
+    run: echo never
+on_error:
+  stages:
+    - id: notify
+      type: deterministic
+      run: echo notified > notified.txt
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "${{ run.status }}: ${{ run.message }}" > summary.txt'

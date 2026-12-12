@@ -1,0 +1,1 @@
+{"args": ["run", "pipeline.yaml"], "signals": [{"when": "started", "signal": "HUP"}]}

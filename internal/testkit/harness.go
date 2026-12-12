@@ -19,7 +19,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // Update rewrites golden files instead of comparing against them.
@@ -70,8 +72,21 @@ func Rail(t testing.TB) string {
 
 // Case is a black-box case's case.json.
 type Case struct {
-	Args []string          `json:"args"`
-	Env  map[string]string `json:"env"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+	Signals []Signal          `json:"signals"`
+}
+
+// Signal is sent to rail's process group, as a terminal would, once the
+// file When (relative to the working directory) exists. Signals are sent
+// in order.
+type Signal struct {
+	When   string `json:"when"`
+	Signal string `json:"signal"` // INT, TERM or HUP
+}
+
+var signalNames = map[string]syscall.Signal{
+	"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP,
 }
 
 // RunCase runs one case directory: every file in it except case.json and
@@ -119,7 +134,17 @@ func RunCase(t *testing.T, caseDir string) {
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
+	// Rail leads its own process group, as in a terminal.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("starting rail: %v", err)
+	}
+	sent := make(chan error, 1)
+	go func() { sent <- sendSignals(work, cmd.Process.Pid, c.Signals) }()
+	err = cmd.Wait()
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {
 		t.Fatalf("running rail: %v", err)
@@ -158,6 +183,32 @@ func RunCase(t *testing.T, caseDir string) {
 		t.Fatalf("reading goldens (run with -update to create them): %v", err)
 	}
 	compare(t, got, want)
+}
+
+// sendSignals sends each signal to the process group pgid once its file
+// exists.
+func sendSignals(work string, pgid int, signals []Signal) error {
+	for _, s := range signals {
+		sig, ok := signalNames[s.Signal]
+		if !ok {
+			return fmt.Errorf("case.json: unknown signal %q", s.Signal)
+		}
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			if _, err := os.Stat(filepath.Join(work, s.When)); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				_ = syscall.Kill(-pgid, syscall.SIGKILL)
+				return fmt.Errorf("%s never appeared", s.When)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := syscall.Kill(-pgid, sig); err != nil {
+			return fmt.Errorf("sending SIG%s: %v", s.Signal, err)
+		}
+	}
+	return nil
 }
 
 func copyInputs(caseDir, work string) error {

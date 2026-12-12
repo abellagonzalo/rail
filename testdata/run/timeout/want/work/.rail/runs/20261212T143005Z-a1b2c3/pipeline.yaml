@@ -1,0 +1,16 @@
+version: 1
+name: timeout
+stages:
+  - id: slow
+    type: deterministic
+    timeout: 1s
+    # The whole group ignores SIGTERM, so the grace ends in SIGKILL.
+    run: trap "" TERM; sleep 30
+  - id: never
+    type: deterministic
+    run: echo never
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "${{ run.status }}: ${{ run.message }}" > summary.txt'

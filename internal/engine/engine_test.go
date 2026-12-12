@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -61,13 +62,17 @@ type nopLogs struct{}
 
 func (nopLogs) Write(attempt int, stream string, data []byte) error { return nil }
 
-// fakeClock returns start, then advances by step on every read.
+// fakeClock returns start, then advances by step on every read. Interrupts
+// read it from their own goroutine.
 type fakeClock struct {
+	mu   sync.Mutex
 	next time.Time
 	step time.Duration
 }
 
 func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	t := c.next
 	c.next = c.next.Add(c.step)
 	return t

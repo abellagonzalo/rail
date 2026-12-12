@@ -10,17 +10,46 @@ import (
 // Process starts one subprocess and waits for it (spec §7). The real
 // implementation is internal/proc.
 type Process interface {
-	// Spawn runs cmd in cwd with env and the given stdin. When ctx ends the
-	// process is stopped. The error is set only when it could not be started.
-	Spawn(ctx context.Context, cmd []string, cwd string, env []string, stdin []byte) (ProcResult, error)
+	// Spawn runs the command and waits for it. When ctx ends the process
+	// group is stopped with the stop sequence (§7.2): the cause is timeout
+	// when ctx's deadline passed, interrupt otherwise. When the command's
+	// Force channel closes, the group is SIGKILLed at once. The error is set
+	// only when the process could not be started.
+	Spawn(ctx context.Context, cmd Command) (ProcResult, error)
+}
+
+// Command is one subprocess to run.
+type Command struct {
+	Args  []string
+	Cwd   string
+	Env   []string
+	Stdin []byte
+	// Force, when closed, SIGKILLs the process group at once (a second
+	// interrupt, §5.7). May be nil.
+	Force <-chan struct{}
 }
 
 // ProcResult is what a finished subprocess left behind.
 type ProcResult struct {
 	Stdout   []byte
 	Stderr   []byte
-	ExitCode *int // nil when the process was killed by a signal
+	ExitCode *int   // nil when the process was killed by a signal
+	Stops    []Stop // the signals rail sent the group, in order
 }
+
+// Stop is one step of the stop sequence: a `stage_stop` event (§8.4).
+type Stop struct {
+	Step  string // StepSIGTERM or StepSIGKILL
+	Cause string // CauseTimeout or CauseInterrupt
+}
+
+// Stop steps and causes.
+const (
+	StepSIGTERM    = "sigterm"
+	StepSIGKILL    = "sigkill"
+	CauseTimeout   = "timeout"
+	CauseInterrupt = "interrupt"
+)
 
 // FormatDuration renders a duration the way pipelines write it: "45m",
 // "1h30m", "30s", "20ms".

@@ -1,0 +1,1 @@
+{"args": ["run", "pipeline.yaml"], "env": {"RAIL_TEST_STOP_GRACE": "200ms"}}

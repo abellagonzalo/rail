@@ -41,6 +41,9 @@ type Request struct {
 	Envelope     bool
 	OutputSchema map[string]any
 	Logs         Logs
+	// Force is closed on a second interrupt: the runner SIGKILLs its
+	// subprocess at once (§5.7).
+	Force <-chan struct{}
 }
 
 // Stage statuses (§5.1).
@@ -61,6 +64,7 @@ const (
 	ReasonReported      = "reported"
 	ReasonHookFailed    = "hook_failed"
 	ReasonAbort         = "abort"
+	ReasonInterrupted   = "interrupted"
 )
 
 // StageResult is what a runner returns: the five-key stage result (§5.1)
@@ -70,4 +74,13 @@ type StageResult struct {
 
 	ExitCode *int // subprocess stages only; nil when killed by a signal
 	Attempts *int // agent stages only
+	// Stops are the stop-sequence steps rail took, each a stage_stop event.
+	Stops []Stop
+}
+
+// Stop is one stop-sequence step (§7.2): step sigterm or sigkill, cause
+// timeout or interrupt.
+type Stop struct {
+	Step  string
+	Cause string
 }
