@@ -59,15 +59,23 @@ A failure the agent's CLI reports in its own structured output (a refusal, a tur
 The stage result that caused a hook to run: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included).
 
 **Reason**:
-Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, or an abort was fired. Empty on every result that is not an error.
+Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, or the run was interrupted. Empty on every result that is not an error.
 
 **Abort**:
 A deliberate stop fired by a control stage: it skips every `on_error` hook, runs the `finally` hooks, and ends the run as failed.
 _Avoid_: Error (an abort is not one, even though the run exits as failed)
 
+**Interrupt**:
+A signal (SIGINT, SIGTERM or SIGHUP) asking rail to stop a run: it stops the running stage, skips every `on_error` and `on_needs_human` hook, lets the `finally` hooks run to completion, and ends the run as interrupted. A second interrupt forces an immediate quit.
+_Avoid_: Cancel, kill (killing is what rail does to a subprocess)
+
+**Stop sequence**:
+How rail ends a subprocess it no longer wants to run, after a timeout or an interrupt: a polite signal to the subprocess's whole process group, a grace period, then a forced kill.
+_Avoid_: Kill, terminate
+
 **Loop exit**:
-How a loop ended: by a break, by reaching its iteration cap, or by aborting.
+How a loop ended: by a break, by reaching its iteration cap, by aborting, or by being interrupted.
 
 **Context**:
-The data that predicates and templates evaluate against: inputs, environment, loop state, stage results and trigger.
+The data that predicates and templates evaluate against: inputs, environment, run status, loop state, stage results and trigger.
 _Avoid_: Scope, state (state is what is persisted to disk)
