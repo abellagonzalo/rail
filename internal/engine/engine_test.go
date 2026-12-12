@@ -15,11 +15,18 @@ import (
 
 type fakeRunner struct {
 	results  map[string]engine.StageResult
+	queues   map[string][]engine.StageResult // popped in order; the last repeats
 	requests []engine.Request
 }
 
 func (r *fakeRunner) Run(_ context.Context, req engine.Request) engine.StageResult {
 	r.requests = append(r.requests, req)
+	if q := r.queues[req.StageID]; len(q) > 0 {
+		if len(q) > 1 {
+			r.queues[req.StageID] = q[1:]
+		}
+		return q[0]
+	}
 	res, ok := r.results[req.StageID]
 	if !ok {
 		panic("fakeRunner: no result for " + req.StageID)

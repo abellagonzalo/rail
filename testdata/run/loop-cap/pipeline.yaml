@@ -1,0 +1,28 @@
+version: 1
+name: loop-cap
+stages:
+  - id: process
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: work
+        type: deterministic
+        run: echo "iteration ${{ loop.iteration }}"
+  - id: cap_reached
+    type: control
+    if: 'stages.process.output.exit == "max_iterations"'
+    action: abort
+    message: "Queue not drained after ${{ stages.process.output.iterations }} iterations"
+  - id: never
+    type: deterministic
+    run: echo never
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: echo "on_error ran"
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "run ${{ run.status }}: ${{ run.message }}"'

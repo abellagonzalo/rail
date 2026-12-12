@@ -1,0 +1,30 @@
+run 20261212T143005Z-a1b2c3 started
+stage process started
+[1] stage pick started
+[1] stage pick completed in 100ms
+[1] stage stop_if_empty started
+[1] stage stop_if_empty skipped in 100ms
+[1] stage work started
+[1] stage work completed in 100ms
+[1] stage cleanup [finally] started
+[1] stage cleanup [finally] completed in 100ms
+[2] stage pick started
+[2] stage pick completed in 100ms
+[2] stage stop_if_empty started
+[2] stage stop_if_empty skipped in 100ms
+[2] stage work started
+[2] stage work completed in 100ms
+[2] stage cleanup [finally] started
+[2] stage cleanup [finally] completed in 100ms
+[3] stage pick started
+[3] stage pick completed in 100ms
+[3] stage stop_if_empty started
+[3] stage stop_if_empty completed in 100ms
+[3] stage cleanup [finally] started
+[3] stage cleanup [finally] skipped in 100ms
+stage process completed in 3300ms
+stage report started
+stage report completed in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: completed (exit 0) in 4000ms

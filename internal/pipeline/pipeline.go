@@ -16,7 +16,39 @@ type Pipeline struct {
 	Name    string
 	Inputs  []Input // in declaration order
 	Stages  []Stage
+
+	// Pipeline hooks (§3); nil when absent. They have no `then`.
+	OnError      *Hook
+	OnNeedsHuman *Hook
+	Finally      *Hook
 }
+
+// Hook is one hook's stage list (§3.2), at either level.
+type Hook struct {
+	Pos    Pos
+	Then   string // loop on_error / on_needs_human only; ThenAbort by default
+	Stages []Stage
+}
+
+// Hook names.
+const (
+	HookOnError      = "on_error"
+	HookOnNeedsHuman = "on_needs_human"
+	HookFinally      = "finally"
+)
+
+// A hook's `then`.
+const (
+	ThenAbort         = "abort"
+	ThenNextIteration = "next_iteration"
+)
+
+// Control actions (§3.2).
+const (
+	ActionBreak         = "break"
+	ActionNextIteration = "next_iteration"
+	ActionAbort         = "abort"
+)
 
 // Input is one declared input (§2.2).
 type Input struct {
@@ -30,6 +62,8 @@ type Input struct {
 // Stage types.
 const (
 	TypeDeterministic = "deterministic"
+	TypeControl       = "control"
+	TypeLoop          = "loop"
 )
 
 // parse_json modes.
@@ -57,4 +91,19 @@ type Stage struct {
 	// deterministic stages
 	Run       string
 	ParseJSON string
+	Envelope  bool
+	// OutputSchema is the stage's output_schema as a JSON value; nil when
+	// absent. Only with Envelope.
+	OutputSchema map[string]any
+
+	// control stages
+	Action  string
+	Message string // templated
+
+	// loop stages
+	MaxIterations int
+	Stages        []Stage // the loop body
+	OnNeedsHuman  *Hook
+	OnError       *Hook
+	Finally       *Hook
 }

@@ -12,7 +12,14 @@
   "started_at": "2026-12-12T14:30:05.123Z",
   "finished_at": "2026-12-12T14:30:05.423Z",
   "inputs": {},
-  "trigger": null,
+  "trigger": {
+    "stage_id": "always",
+    "status": "error",
+    "message": "invalid JSON on stdout: invalid character 'h' in literal true (expecting 'r')",
+    "output": null,
+    "session_id": null,
+    "reason": "invalid_output"
+  },
   "stages": [
     {
       "id": "always",

@@ -36,7 +36,11 @@ type Request struct {
 	Env       []string // rail's environment layered with the stage's env
 	Timeout   time.Duration
 	ParseJSON string
-	Logs      Logs
+	// Envelope makes stdout an envelope (§3.2), checked against the base
+	// schema with OutputSchema (when set) replacing `output`.
+	Envelope     bool
+	OutputSchema map[string]any
+	Logs         Logs
 }
 
 // Stage statuses (§5.1).
@@ -54,6 +58,9 @@ const (
 	ReasonInvalidOutput = "invalid_output"
 	ReasonRender        = "render"
 	ReasonPredicate     = "predicate"
+	ReasonReported      = "reported"
+	ReasonHookFailed    = "hook_failed"
+	ReasonAbort         = "abort"
 )
 
 // StageResult is what a runner returns: the five-key stage result (§5.1)

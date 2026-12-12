@@ -1,0 +1,31 @@
+version: 1
+name: envelope-needs-human
+stages:
+  - id: check
+    type: deterministic
+    envelope: true
+    output_schema:
+      type: object
+      properties:
+        question: { type: string }
+      required: [question]
+    run: |
+      echo '{"status": "needs-human", "message": "Which retry policy should be used?", "output": {"question": "retry"}}'
+  - id: never
+    type: deterministic
+    run: echo never
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: echo "on_error ran"
+on_needs_human:
+  stages:
+    - id: ask
+      type: deterministic
+      run: 'echo "${{ trigger.stage_id }} asks about ${{ trigger.output.question }}: ${{ trigger.message }}"'
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "run ${{ run.status }}: ${{ run.message }}"'

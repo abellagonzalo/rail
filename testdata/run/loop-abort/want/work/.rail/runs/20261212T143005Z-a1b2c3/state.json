@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "loop-abort",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:07.023Z",
+  "inputs": {},
+  "trigger": null,
+  "stages": [
+    {
+      "id": "process",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:06.623Z",
+      "duration_ms": 1400,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "error",
+        "message": "Cannot continue: work failed",
+        "output": {
+          "completed_count": 0,
+          "exit": "abort",
+          "iterations": 1
+        },
+        "session_id": null,
+        "reason": "abort"
+      },
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.323Z",
+          "finished_at": "2026-12-12T14:30:06.423Z",
+          "exit": "abort",
+          "trigger": {
+            "stage_id": "work",
+            "status": "error",
+            "message": "exit code 4: systemic failure",
+            "output": null,
+            "session_id": null,
+            "reason": "exit_code"
+          },
+          "stages": [
+            {
+              "id": "work",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.423Z",
+              "finished_at": "2026-12-12T14:30:05.523Z",
+              "duration_ms": 100,
+              "exit_code": 4,
+              "attempts": null,
+              "result": {
+                "status": "error",
+                "message": "exit code 4: systemic failure",
+                "output": null,
+                "session_id": null,
+                "reason": "exit_code"
+              },
+              "iterations": null
+            },
+            {
+              "id": "comment_error",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:05.723Z",
+              "finished_at": "2026-12-12T14:30:05.823Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "work failed (exit_code): exit code 4: systemic failure",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_on_systemic",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:05.923Z",
+              "finished_at": "2026-12-12T14:30:06.023Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "Cannot continue: work failed",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "cleanup",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:06.223Z",
+              "finished_at": "2026-12-12T14:30:06.323Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "cleanup",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "hook": "finally",
+      "started_at": "2026-12-12T14:30:06.823Z",
+      "finished_at": "2026-12-12T14:30:06.923Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "run failed: Cannot continue: work failed",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

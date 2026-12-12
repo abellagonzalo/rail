@@ -1,0 +1,14 @@
+run 20261212T143005Z-a1b2c3 started
+stage process started
+[1] stage work started
+[1] stage work error (exit_code) in 100ms
+[1] stage comment_error [on_error] started
+[1] stage comment_error [on_error] completed in 100ms
+[1] stage stop_on_systemic [on_error] started
+[1] stage stop_on_systemic [on_error] completed in 100ms
+[1] stage cleanup [finally] started
+[1] stage cleanup [finally] completed in 100ms
+stage process error (abort) in 1400ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: failed (exit 1) in 1900ms

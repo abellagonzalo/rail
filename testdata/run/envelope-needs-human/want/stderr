@@ -1,0 +1,8 @@
+run 20261212T143005Z-a1b2c3 started
+stage check started
+stage check needs-human in 100ms
+stage ask [on_needs_human] started
+stage ask [on_needs_human] completed in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: needs-human (exit 3) in 900ms

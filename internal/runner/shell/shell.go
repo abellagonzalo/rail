@@ -44,6 +44,10 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		return failure(engine.ReasonExitCode, res.ExitCode, exitMessage(res))
 	}
 
+	if req.Envelope {
+		return envelopeResult(res, req.OutputSchema)
+	}
+
 	out := engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted}, ExitCode: res.ExitCode}
 	switch req.ParseJSON {
 	case pipeline.ParseJSONNever:
@@ -60,6 +64,31 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		} else {
 			out.Output = trimNewline(res.Stdout)
 		}
+	}
+	return out
+}
+
+// envelopeResult reads an exit-0 stdout as an envelope (§3.2). There are
+// no repair retries for deterministic stages.
+func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.StageResult {
+	v, err := parseJSON(res.Stdout)
+	if err != nil {
+		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+err.Error())
+	}
+	env, problems, err := runner.CheckEnvelope(v, outputSchema)
+	if err != nil {
+		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+err.Error())
+	}
+	if len(problems) > 0 {
+		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+strings.Join(problems, "; "))
+	}
+	out := engine.StageResult{
+		Result:   engine.Result{Status: env.Status, Message: env.Message, Output: env.Output},
+		ExitCode: res.ExitCode,
+	}
+	if env.Status == engine.StatusError {
+		r := engine.ReasonReported
+		out.Reason = &r
 	}
 	return out
 }

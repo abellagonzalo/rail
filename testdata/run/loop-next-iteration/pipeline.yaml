@@ -1,0 +1,23 @@
+version: 1
+name: loop-next-iteration
+stages:
+  - id: process
+    type: loop
+    max_iterations: 3
+    stages:
+      - id: skip_even
+        type: control
+        if: loop.iteration % 2 == 0
+        action: next_iteration
+        message: "skipping ${{ loop.iteration }}"
+      - id: work
+        type: deterministic
+        run: echo "iteration ${{ loop.iteration }}, ${{ loop.completed_count }} completed so far"
+    finally:
+      stages:
+        - id: tidy
+          type: deterministic
+          run: echo "work ran? ${{ "work" in stages }}"
+  - id: after
+    type: deterministic
+    run: echo "${{ stages.process.output.exit }} after ${{ stages.process.output.iterations }} iterations, ${{ stages.process.output.completed_count }} completed"

@@ -1,0 +1,14 @@
+run 20261212T143005Z-a1b2c3 started
+stage process started
+[1] stage implement started
+[1] stage implement error (reported) in 100ms
+[1] stage comment_error [on_error] started
+[1] stage comment_error [on_error] error (exit_code) in 100ms
+[1] stage cleanup [finally] started
+[1] stage cleanup [finally] completed in 100ms
+stage process error (hook_failed) in 1200ms
+stage notify_failure [on_error] started
+stage notify_failure [on_error] completed in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: failed (exit 1) in 2000ms

@@ -14,7 +14,14 @@
   "inputs": {
     "optional": null
   },
-  "trigger": null,
+  "trigger": {
+    "stage_id": "broken",
+    "status": "error",
+    "message": "run: ${{ inputs.optional }} is null (write ?? \"\" to render it as empty)",
+    "output": null,
+    "session_id": null,
+    "reason": "render"
+  },
   "stages": [
     {
       "id": "opted_in",

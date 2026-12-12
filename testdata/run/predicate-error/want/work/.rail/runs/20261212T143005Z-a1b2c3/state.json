@@ -12,7 +12,14 @@
   "started_at": "2026-12-12T14:30:05.123Z",
   "finished_at": "2026-12-12T14:30:05.623Z",
   "inputs": {},
-  "trigger": null,
+  "trigger": {
+    "stage_id": "broken",
+    "status": "error",
+    "message": "if: stages.first.output has no key \"missing\" (column 21)",
+    "output": null,
+    "session_id": null,
+    "reason": "predicate"
+  },
   "stages": [
     {
       "id": "first",

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "loop-hook-failure",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:07.123Z",
+  "inputs": {},
+  "trigger": {
+    "stage_id": "process",
+    "status": "error",
+    "message": "tests fail on main",
+    "output": {
+      "completed_count": 0,
+      "exit": "abort",
+      "iterations": 1
+    },
+    "session_id": null,
+    "reason": "hook_failed"
+  },
+  "stages": [
+    {
+      "id": "process",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:06.423Z",
+      "duration_ms": 1200,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "error",
+        "message": "tests fail on main",
+        "output": {
+          "completed_count": 0,
+          "exit": "abort",
+          "iterations": 1
+        },
+        "session_id": null,
+        "reason": "hook_failed"
+      },
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.323Z",
+          "finished_at": "2026-12-12T14:30:06.223Z",
+          "exit": "abort",
+          "trigger": {
+            "stage_id": "implement",
+            "status": "error",
+            "message": "tests fail on main",
+            "output": {},
+            "session_id": null,
+            "reason": "reported"
+          },
+          "stages": [
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.423Z",
+              "finished_at": "2026-12-12T14:30:05.523Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "error",
+                "message": "tests fail on main",
+                "output": {},
+                "session_id": null,
+                "reason": "reported"
+              },
+              "iterations": null
+            },
+            {
+              "id": "comment_error",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:05.723Z",
+              "finished_at": "2026-12-12T14:30:05.823Z",
+              "duration_ms": 100,
+              "exit_code": 1,
+              "attempts": null,
+              "result": {
+                "status": "error",
+                "message": "exit code 1: gh: HTTP 502",
+                "output": null,
+                "session_id": null,
+                "reason": "exit_code"
+              },
+              "iterations": null
+            },
+            {
+              "id": "cleanup",
+              "hook": "finally",
+              "started_at": "2026-12-12T14:30:06.023Z",
+              "finished_at": "2026-12-12T14:30:06.123Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "cleanup",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notify_failure",
+      "hook": "on_error",
+      "started_at": "2026-12-12T14:30:06.623Z",
+      "finished_at": "2026-12-12T14:30:06.723Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "failed: process (hook_failed) tests fail on main",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    },
+    {
+      "id": "summary",
+      "hook": "finally",
+      "started_at": "2026-12-12T14:30:06.923Z",
+      "finished_at": "2026-12-12T14:30:07.023Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "run failed: tests fail on main",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

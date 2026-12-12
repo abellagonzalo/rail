@@ -12,7 +12,14 @@
   "started_at": "2026-12-12T14:30:05.123Z",
   "finished_at": "2026-12-12T14:30:05.623Z",
   "inputs": {},
-  "trigger": null,
+  "trigger": {
+    "stage_id": "broken",
+    "status": "error",
+    "message": "exit code 3: something broke",
+    "output": null,
+    "session_id": null,
+    "reason": "exit_code"
+  },
   "stages": [
     {
       "id": "first",

@@ -13,7 +13,12 @@ import (
 
 func runWith(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, results map[string]engine.StageResult) (engine.Outcome, harness) {
 	t.Helper()
-	h := harness{runner: &fakeRunner{results: results}, store: &fakeStore{}}
+	return runFake(t, p, inputs, &fakeRunner{results: results})
+}
+
+func runFake(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, runner *fakeRunner) (engine.Outcome, harness) {
+	t.Helper()
+	h := harness{runner: runner, store: &fakeStore{}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
 		Pipeline:     p,
