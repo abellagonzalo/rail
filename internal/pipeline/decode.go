@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -125,7 +126,7 @@ func (d *decoder) fields(n *yaml.Node, path, what string, allowed ...string) (ma
 	out := map[string]*yaml.Node{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
-		if !contains(allowed, k.Value) {
+		if !slices.Contains(allowed, k.Value) {
 			d.fail(pos(k), "unknown-field", join(path, k.Value), "unknown field %q", k.Value)
 			d.skip[v] = true
 			continue
@@ -217,7 +218,7 @@ func (d *decoder) hook(m map[string]*yaml.Node, key, parent string, w where, wit
 	}
 	if v, ok := hm["then"]; ok {
 		thens := []string{ThenAbort, ThenNextIteration}
-		if v.Kind != yaml.ScalarNode || !contains(thens, v.Value) {
+		if v.Kind != yaml.ScalarNode || !slices.Contains(thens, v.Value) {
 			d.fail(pos(v), "wrong-type", join(path, "then"), "then must be one of %s", strings.Join(thens, ", "))
 		} else {
 			h.Then = v.Value
@@ -271,7 +272,7 @@ var allStageFields = func() []string {
 	var all []string
 	for _, t := range stageTypes {
 		for _, f := range fieldsByType[t] {
-			if !contains(all, f) {
+			if !slices.Contains(all, f) {
 				all = append(all, f)
 			}
 		}
@@ -329,7 +330,7 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 	if v, ok := d.required(m, n, path, "type"); ok {
 		if t, ok := d.str(v, join(path, "type"), "type"); ok {
 			switch {
-			case !contains(stageTypes, t):
+			case !slices.Contains(stageTypes, t):
 				d.fail(pos(v), "wrong-type", join(path, "type"), "type must be one of %s", strings.Join(stageTypes, ", "))
 			case fieldsByType[t] == nil:
 				d.fail(pos(v), "wrong-type", join(path, "type"), "stage type %q is not supported yet", t)
@@ -366,7 +367,7 @@ func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path stri
 	d.process(m, path, s)
 	if v, ok := m["parse_json"]; ok {
 		modes := []string{ParseJSONAuto, ParseJSONAlways, ParseJSONNever}
-		if v.Kind != yaml.ScalarNode || !contains(modes, v.Value) {
+		if v.Kind != yaml.ScalarNode || !slices.Contains(modes, v.Value) {
 			d.fail(pos(v), "wrong-type", join(path, "parse_json"), "parse_json must be one of %s", strings.Join(modes, ", "))
 		} else {
 			s.ParseJSON = v.Value
@@ -464,7 +465,7 @@ func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[stri
 func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w where, s *Stage) {
 	if v, ok := d.required(m, n, path, "action"); ok {
 		apath := join(path, "action")
-		if v.Kind != yaml.ScalarNode || !contains(actions, v.Value) {
+		if v.Kind != yaml.ScalarNode || !slices.Contains(actions, v.Value) {
 			d.fail(pos(v), "wrong-type", apath, "action must be one of %s", strings.Join(actions, ", "))
 		} else {
 			s.Action = v.Value
@@ -611,15 +612,6 @@ func join(path, key string) string {
 	return path + "." + key
 }
 
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // profiles decodes the `agents` mapping (§3.1).
 func (d *decoder) profiles(n *yaml.Node, path string) {
 	if n.Kind != yaml.MappingNode {
@@ -654,7 +646,7 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 		}
 	}
 	if v, ok := m["prompt_via"]; ok {
-		if v.Kind != yaml.ScalarNode || !contains(promptVias, v.Value) {
+		if v.Kind != yaml.ScalarNode || !slices.Contains(promptVias, v.Value) {
 			d.fail(pos(v), "wrong-type", join(path, "prompt_via"), "prompt_via must be one of %s", strings.Join(promptVias, ", "))
 		} else {
 			p.PromptVia = v.Value
@@ -714,7 +706,7 @@ func (d *decoder) command(n *yaml.Node, path, key, promptVia string) []string {
 	for i, a := range args {
 		for _, sm := range placeholderRe.FindAllStringSubmatch(a, -1) {
 			switch {
-			case !contains(allowed, sm[1]):
+			case !slices.Contains(allowed, sm[1]):
 				d.fail(pos(n.Content[i]), "unknown-placeholder", fmt.Sprintf("%s[%d]", path, i),
 					"placeholder %s is not allowed in %s", sm[0], key)
 			case sm[1] == "prompt":
