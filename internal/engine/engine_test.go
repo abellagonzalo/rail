@@ -66,6 +66,8 @@ type nopLogs struct{}
 
 func (nopLogs) Write(attempt int, stream string, data []byte) error { return nil }
 
+func (nopLogs) WriteSchema(data []byte) (string, error) { return "/run/schemas/s.json", nil }
+
 // fakeClock returns start, then advances by step on every read. Interrupts
 // read it from their own goroutine.
 type fakeClock struct {

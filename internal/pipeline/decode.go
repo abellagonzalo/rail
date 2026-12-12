@@ -77,6 +77,9 @@ type decoder struct {
 	errs  Errors
 	ids   map[string]bool
 	loops int // loops seen so far
+
+	agents       map[string]*AgentProfile
+	defaultAgent string
 }
 
 // where is the place a stage list sits in, for the placement rules of §5.5.
@@ -133,7 +136,7 @@ func (d *decoder) str(n *yaml.Node, path, key string) (string, bool) {
 }
 
 func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
-	m, ok := d.fields(n, "", "the pipeline", "version", "name", "inputs", "stages",
+	m, ok := d.fields(n, "", "the pipeline", "version", "name", "default_agent", "inputs", "agents", "stages",
 		HookOnError, HookOnNeedsHuman, HookFinally)
 	if !ok {
 		return
@@ -154,6 +157,20 @@ func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
 	}
 	if v, ok := m["inputs"]; ok {
 		p.Inputs = d.inputs(v, "inputs")
+	}
+	// Profiles are decoded before the stages that name them.
+	d.agents = map[string]*AgentProfile{}
+	if v, ok := m["agents"]; ok {
+		d.profiles(v, "agents")
+	}
+	p.Agents = d.agents
+	if v, ok := m["default_agent"]; ok {
+		if name, ok := d.str(v, "default_agent", "default_agent"); ok {
+			if d.agents[name] == nil {
+				d.fail(pos(v), "unknown-agent", "default_agent", "default_agent %q names no profile", name)
+			}
+			p.DefaultAgent, d.defaultAgent = name, name
+		}
 	}
 	d.ids = map[string]bool{}
 	if v, ok := d.required(m, n, "", "stages"); ok {
@@ -226,6 +243,7 @@ var stageTypes = []string{"deterministic", "agent", "control", "loop"}
 // fieldsByType are the keys each stage type accepts (§3.2).
 var fieldsByType = map[string][]string{
 	TypeDeterministic: {"id", "type", "if", "cwd", "env", "timeout", "run", "parse_json", "envelope", "output_schema"},
+	TypeAgent:         {"id", "type", "if", "cwd", "env", "timeout", "agent", "prompt", "resume_session", "output_schema"},
 	TypeControl:       {"id", "type", "if", "action", "message"},
 	TypeLoop:          {"id", "type", "if", "max_iterations", "stages", HookOnNeedsHuman, HookOnError, HookFinally},
 }
@@ -296,6 +314,8 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 	switch s.Type {
 	case TypeDeterministic:
 		d.deterministic(n, m, path, &s)
+	case TypeAgent:
+		d.agentStage(n, m, path, &s)
 	case TypeControl:
 		d.control(n, m, path, w, &s)
 	case TypeLoop:
@@ -308,22 +328,7 @@ func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path stri
 	if v, ok := d.required(m, n, path, "run"); ok {
 		s.Run, _ = d.str(v, join(path, "run"), "run")
 	}
-	if v, ok := m["cwd"]; ok {
-		s.Cwd, _ = d.str(v, join(path, "cwd"), "cwd")
-	}
-	if v, ok := m["env"]; ok {
-		s.Env = d.env(v, join(path, "env"))
-	}
-	if v, ok := m["timeout"]; ok {
-		if str, ok := d.str(v, join(path, "timeout"), "timeout"); ok {
-			dur, err := time.ParseDuration(str)
-			if err != nil || dur <= 0 {
-				d.fail(pos(v), "invalid-duration", join(path, "timeout"), "invalid duration %q", str)
-			} else {
-				s.Timeout = dur
-			}
-		}
-	}
+	d.process(m, path, s)
 	if v, ok := m["parse_json"]; ok {
 		modes := []string{ParseJSONAuto, ParseJSONAlways, ParseJSONNever}
 		if v.Kind != yaml.ScalarNode || !contains(modes, v.Value) {
@@ -344,6 +349,55 @@ func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path stri
 	}
 	if v, ok := m["output_schema"]; ok {
 		s.OutputSchema = d.outputSchema(v, join(path, "output_schema"), s.Envelope)
+	}
+}
+
+func (d *decoder) agentStage(n *yaml.Node, m map[string]*yaml.Node, path string, s *Stage) {
+	if v, ok := d.required(m, n, path, "prompt"); ok {
+		s.Prompt, _ = d.str(v, join(path, "prompt"), "prompt")
+	}
+	d.process(m, path, s)
+	s.Agent = d.defaultAgent
+	if v, ok := m["agent"]; ok {
+		if name, ok := d.str(v, join(path, "agent"), "agent"); ok {
+			s.Agent = name
+			if d.agents[name] == nil {
+				d.fail(pos(v), "unknown-agent", join(path, "agent"), "agent %q names no profile", name)
+			}
+		}
+	} else if s.Agent == "" {
+		d.fail(pos(n), "unknown-agent", join(path, "agent"), "an agent stage needs agent or default_agent")
+	}
+	if v, ok := m["resume_session"]; ok {
+		if rs, ok := d.str(v, join(path, "resume_session"), "resume_session"); ok {
+			s.ResumeSession = rs
+			if prof := d.agents[s.Agent]; prof != nil && prof.ResumeCmd == nil {
+				d.fail(pos(v), "missing-resume-cmd", join(path, "resume_session"), "resume_session needs a profile with resume_cmd")
+			}
+		}
+	}
+	if v, ok := m["output_schema"]; ok {
+		s.OutputSchema = d.outputSchema(v, join(path, "output_schema"), true)
+	}
+}
+
+// process decodes the fields deterministic and agent stages share (§3.2).
+func (d *decoder) process(m map[string]*yaml.Node, path string, s *Stage) {
+	if v, ok := m["cwd"]; ok {
+		s.Cwd, _ = d.str(v, join(path, "cwd"), "cwd")
+	}
+	if v, ok := m["env"]; ok {
+		s.Env = d.env(v, join(path, "env"))
+	}
+	if v, ok := m["timeout"]; ok {
+		if str, ok := d.str(v, join(path, "timeout"), "timeout"); ok {
+			dur, err := time.ParseDuration(str)
+			if err != nil || dur <= 0 {
+				d.fail(pos(v), "invalid-duration", join(path, "timeout"), "invalid duration %q", str)
+			} else {
+				s.Timeout = dur
+			}
+		}
 	}
 }
 
@@ -529,4 +583,123 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// profiles decodes the `agents` mapping (§3.1).
+func (d *decoder) profiles(n *yaml.Node, path string) {
+	if n.Kind != yaml.MappingNode {
+		d.fail(pos(n), "wrong-type", path, "agents must be a mapping")
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		d.agents[k.Value] = d.profile(v, join(path, k.Value), k.Value)
+	}
+}
+
+var promptVias = []string{PromptViaArg, PromptViaStdin}
+
+func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
+	p := &AgentProfile{Pos: pos(n), Name: name, PromptVia: PromptViaArg, MaxRepairRetries: DefaultMaxRepairRetries}
+	m, ok := d.fields(n, path, "an agent profile", "cmd", "resume_cmd", "prompt_via", "inject_schema_in_prompt",
+		"env", "extract_path", "session_id_path", "error_if", "error_message_path", "fatal_patterns", "max_repair_retries")
+	if !ok {
+		return p
+	}
+	if v, ok := m["prompt_via"]; ok {
+		if v.Kind != yaml.ScalarNode || !contains(promptVias, v.Value) {
+			d.fail(pos(v), "wrong-type", join(path, "prompt_via"), "prompt_via must be one of %s", strings.Join(promptVias, ", "))
+		} else {
+			p.PromptVia = v.Value
+		}
+	}
+	if v, ok := d.required(m, n, path, "cmd"); ok {
+		p.Cmd = d.command(v, join(path, "cmd"), "cmd", p.PromptVia)
+	}
+	if v, ok := m["resume_cmd"]; ok {
+		p.ResumeCmd = d.command(v, join(path, "resume_cmd"), "resume_cmd", p.PromptVia)
+	}
+	if v, ok := m["inject_schema_in_prompt"]; ok {
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!bool" {
+			d.fail(pos(v), "wrong-type", join(path, "inject_schema_in_prompt"), "inject_schema_in_prompt must be a boolean")
+		} else {
+			p.InjectSchema = v.Value == "true"
+		}
+	}
+	if v, ok := m["env"]; ok {
+		p.Env = d.env(v, join(path, "env"))
+	}
+	for key, dst := range map[string]*string{
+		"extract_path": &p.ExtractPath, "session_id_path": &p.SessionIDPath,
+		"error_if": &p.ErrorIf, "error_message_path": &p.ErrorMessagePath,
+	} {
+		if v, ok := m[key]; ok {
+			*dst, _ = d.str(v, join(path, key), key)
+		}
+	}
+	if v, ok := m["fatal_patterns"]; ok {
+		p.FatalPatterns = d.strings(v, join(path, "fatal_patterns"), "fatal_patterns")
+	}
+	if v, ok := m["max_repair_retries"]; ok {
+		i, err := strconv.Atoi(v.Value)
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!int" || err != nil || i < 0 {
+			d.fail(pos(v), "wrong-type", join(path, "max_repair_retries"), "max_repair_retries must be a non-negative integer")
+		} else {
+			p.MaxRepairRetries = i
+		}
+	}
+	return p
+}
+
+var placeholderRe = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
+
+// command decodes cmd or resume_cmd and checks its placeholders (§6.1).
+func (d *decoder) command(n *yaml.Node, path, key, promptVia string) []string {
+	args := d.strings(n, path, key)
+	if n.Kind == yaml.SequenceNode && len(n.Content) == 0 {
+		d.fail(pos(n), "missing-field", path, "%s must not be empty", key)
+	}
+	allowed := []string{"prompt", "schema", "schema_file"}
+	if key == "resume_cmd" {
+		allowed = append(allowed, "session_id")
+	}
+	hasPrompt := false
+	for i, a := range args {
+		for _, sm := range placeholderRe.FindAllStringSubmatch(a, -1) {
+			switch {
+			case !contains(allowed, sm[1]):
+				d.fail(pos(n.Content[i]), "unknown-placeholder", fmt.Sprintf("%s[%d]", path, i),
+					"placeholder %s is not allowed in %s", sm[0], key)
+			case sm[1] == "prompt":
+				hasPrompt = true
+			}
+		}
+	}
+	if args == nil {
+		return nil
+	}
+	switch {
+	case promptVia == PromptViaArg && !hasPrompt:
+		d.fail(pos(n), "prompt-placeholder", path, "{{prompt}} is required with prompt_via: arg")
+	case promptVia == PromptViaStdin && hasPrompt:
+		d.fail(pos(n), "prompt-placeholder", path, "{{prompt}} is not allowed with prompt_via: stdin")
+	}
+	return args
+}
+
+// strings decodes a list of strings; nil when n is not one.
+func (d *decoder) strings(n *yaml.Node, path, key string) []string {
+	if n.Kind != yaml.SequenceNode {
+		d.fail(pos(n), "wrong-type", path, "%s must be a list of strings", key)
+		return nil
+	}
+	out := []string{}
+	for i, item := range n.Content {
+		if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
+			d.fail(pos(item), "wrong-type", fmt.Sprintf("%s[%d]", path, i), "%s must be a list of strings", key)
+			return nil
+		}
+		out = append(out, item.Value)
+	}
+	return out
 }

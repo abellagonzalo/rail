@@ -16,6 +16,7 @@ import (
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/proc"
+	"github.com/abellagonzalo/rail/internal/runner/agent"
 	"github.com/abellagonzalo/rail/internal/runner/shell"
 	"github.com/abellagonzalo/rail/internal/store"
 )
@@ -199,6 +200,7 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 	}
 	defer st.Close()
 
+	procs := proc.New(seams.grace)
 	out, err := engine.Run(context.Background(), engine.Config{
 		Pipeline:     p,
 		PipelineFile: pipelineFile,
@@ -209,7 +211,7 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		Env:          env,
 		Inputs:       inputs,
 	}, engine.Ports{
-		Runner:     shell.New(proc.New(seams.grace)),
+		Runner:     stageRunners{shell: shell.New(procs), agent: agent.New(procs)},
 		Store:      reporter{Store: st, w: stdio.Err},
 		Clock:      seams.clock,
 		Interrupts: interrupts,

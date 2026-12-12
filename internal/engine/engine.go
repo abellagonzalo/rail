@@ -336,6 +336,13 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 			res.Message = r.interruptMessage()
 		}
 	}
+	for i, a := range res.AttemptLog {
+		if err := r.emit(r.ports.Clock.Now(), EventStageAttempt,
+			Field{"stage_id", st.ID}, Field{"iteration", iterationValue(sc)},
+			Field{"attempt", i}, Field{"failure_reason", a.FailureReason}, Field{"resumed", a.Resumed}); err != nil {
+			return res, "", err
+		}
+	}
 	for _, stop := range res.Stops {
 		if err := r.emit(r.ports.Clock.Now(), EventStageStop,
 			Field{"stage_id", st.ID}, Field{"iteration", iterationValue(sc)},
@@ -380,8 +387,28 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		}
 		return StageResult{Result: Result{Status: StatusCompleted, Message: msg}}, true
 	}
-	run, err := expr.Render(st.Run, r.context)
-	if err != nil {
+	req := Request{
+		StageID:      st.ID,
+		Iteration:    sc.iteration,
+		Timeout:      st.Timeout,
+		ParseJSON:    st.ParseJSON,
+		Envelope:     st.Envelope,
+		OutputSchema: st.OutputSchema,
+		Logs:         r.ports.Store.StageLogs(sc.iteration, st.ID),
+		Force:        r.force,
+	}
+	var err error
+	envLayers := []map[string]string{nil}
+	if st.Type == pipeline.TypeAgent {
+		req.Agent = r.cfg.Pipeline.Agents[st.Agent]
+		if req.Prompt, err = expr.Render(st.Prompt, r.context); err != nil {
+			return failure(ReasonRender, "prompt: "+err.Error()), false
+		}
+		if req.ResumeSession, err = expr.RenderSession(st.ResumeSession, r.context); err != nil {
+			return failure(ReasonRender, "resume_session: "+err.Error()), false
+		}
+		envLayers = []map[string]string{req.Agent.Env}
+	} else if req.Run, err = expr.Render(st.Run, r.context); err != nil {
 		return failure(ReasonRender, "run: "+err.Error()), false
 	}
 	cwd, err := expr.Render(st.Cwd, r.context)
@@ -396,19 +423,9 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		}
 		env[k] = v
 	}
-	return r.ports.Runner.Run(ctx, Request{
-		StageID:      st.ID,
-		Iteration:    sc.iteration,
-		Run:          run,
-		Cwd:          r.resolveCwd(cwd),
-		Env:          layerEnv(r.cfg.Env, env),
-		Timeout:      st.Timeout,
-		ParseJSON:    st.ParseJSON,
-		Envelope:     st.Envelope,
-		OutputSchema: st.OutputSchema,
-		Logs:         r.ports.Store.StageLogs(sc.iteration, st.ID),
-		Force:        r.force,
-	}), false
+	req.Cwd = r.resolveCwd(cwd)
+	req.Env = layerEnv(r.cfg.Env, append(envLayers, env)...)
+	return r.ports.Runner.Run(ctx, req), false
 }
 
 // predicate evaluates the stage's `if` (§4.5). When the stage must not run,
@@ -701,8 +718,15 @@ func (r *run) resolveCwd(cwd string) string {
 	return filepath.Join(r.cfg.WorkDir, cwd)
 }
 
-// layerEnv overlays a stage's env on rail's environment, key by key (§6.1).
-func layerEnv(base []string, overlay map[string]string) []string {
+// layerEnv overlays each layer on rail's environment in turn, key by key
+// (§6.1): the profile's env, then the stage's.
+func layerEnv(base []string, layers ...map[string]string) []string {
+	overlay := map[string]string{}
+	for _, l := range layers {
+		for k, v := range l {
+			overlay[k] = v
+		}
+	}
 	out := make([]string, 0, len(base)+len(overlay))
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")

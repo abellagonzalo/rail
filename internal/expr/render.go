@@ -130,6 +130,32 @@ func Render(s string, context map[string]any) (string, error) {
 	return out.String(), nil
 }
 
+// RenderSession renders a resume_session field (§4.6). When the field is
+// exactly one ${{ }} with nothing around it the value keeps its type: a
+// string is the session ("" selects cmd), null is "", and any other type is
+// an error. Otherwise it renders like any templated field.
+func RenderSession(s string, context map[string]any) (string, error) {
+	segs, err := scan(s)
+	if err != nil {
+		return "", err
+	}
+	if len(segs) != 1 || segs[0].tmpl == nil {
+		return Render(s, context)
+	}
+	t := segs[0].tmpl
+	v, err := Eval(t.Expr, context)
+	if err != nil {
+		return "", fmt.Errorf("${{%s}}: %w", t.Expr, err)
+	}
+	switch v := v.(type) {
+	case nil:
+		return "", nil
+	case string:
+		return v, nil
+	}
+	return "", fmt.Errorf("${{%s}} is a %T, want a string or null", t.Expr, v)
+}
+
 func renderValue(v any) (string, error) {
 	switch v := v.(type) {
 	case nil:

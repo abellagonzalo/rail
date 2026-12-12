@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "agent-repair-exhausted",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:05.923Z",
+  "inputs": {},
+  "trigger": {
+    "stage_id": "implement",
+    "status": "error",
+    "message": "invalid output after 2 attempts: /output: missing properties 'summary', 'branch'",
+    "output": null,
+    "session_id": "mock-session-1",
+    "reason": "invalid_output"
+  },
+  "stages": [
+    {
+      "id": "implement",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.523Z",
+      "duration_ms": 300,
+      "exit_code": 0,
+      "attempts": 2,
+      "result": {
+        "status": "error",
+        "message": "invalid output after 2 attempts: /output: missing properties 'summary', 'branch'",
+        "output": null,
+        "session_id": "mock-session-1",
+        "reason": "invalid_output"
+      },
+      "iterations": null
+    },
+    {
+      "id": "notify_failure",
+      "hook": "on_error",
+      "started_at": "2026-12-12T14:30:05.723Z",
+      "finished_at": "2026-12-12T14:30:05.823Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "implement (invalid_output): invalid output after 2 attempts: /output: missing properties 'summary', 'branch' session=mock-session-1",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

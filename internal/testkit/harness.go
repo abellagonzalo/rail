@@ -1,5 +1,5 @@
-// Package testkit holds the black-box golden harness (spec §11.1) and, in
-// later slices, the helper programs of §11.3.
+// Package testkit holds the black-box golden harness (spec §11.1); the
+// helper programs of §11.3 live under cmd/ and are put first on PATH.
 //
 // Test packages blank-import it so that `go test ./... -update` is accepted
 // by every test binary.
@@ -62,6 +62,13 @@ func Rail(t testing.TB) string {
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
+			return
+		}
+		// Every helper under internal/testkit/cmd, under its real name.
+		cmd = exec.Command("go", "build", "-o", filepath.Join(binDir, "helpers")+string(filepath.Separator), "./internal/testkit/cmd/...")
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			buildErr = fmt.Errorf("go build helpers: %v\n%s", err, out)
 		}
 	})
 	if buildErr != nil {
@@ -72,7 +79,9 @@ func Rail(t testing.TB) string {
 
 // Case is a black-box case's case.json.
 type Case struct {
-	Args    []string          `json:"args"`
+	Args []string `json:"args"`
+	// Env adds to rail's environment; "$WORK" in a value is the working
+	// directory.
 	Env     map[string]string `json:"env"`
 	Signals []Signal          `json:"signals"`
 }
@@ -119,15 +128,16 @@ func RunCase(t *testing.T, caseDir string) {
 		t.Fatal(err)
 	}
 
+	rail := Rail(t)
 	env := map[string]string{
-		"PATH":             os.Getenv("PATH"),
+		"PATH":             filepath.Join(filepath.Dir(rail), "helpers") + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"RAIL_TEST_CLOCK":  DefaultClock,
 		"RAIL_TEST_RANDOM": DefaultRandom,
 	}
 	for k, v := range c.Env {
-		env[k] = v
+		env[k] = strings.ReplaceAll(v, "$WORK", work)
 	}
-	cmd := exec.Command(Rail(t), c.Args...)
+	cmd := exec.Command(rail, c.Args...)
 	cmd.Dir = work
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)

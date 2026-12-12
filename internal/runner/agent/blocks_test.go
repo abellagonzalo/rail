@@ -1,0 +1,75 @@
+package agent_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/abellagonzalo/rail/internal/testkit"
+)
+
+// golden compares got with testdata/<name>.golden, or rewrites it under -update.
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".golden")
+	if *testkit.Update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
+	}
+}
+
+func TestInjectedBlockFollowsThePrompt(t *testing.T) {
+	prof := claudeProfile()
+	prof.InjectSchema = true
+	p := &fakeProcess{steps: []step{exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
+	run(t, p, request(prof, newLogs()))
+	golden(t, "injected", string(p.calls[0].cmd.Stdin))
+}
+
+func TestFreshRepairPromptWithInjection(t *testing.T) {
+	prof := claudeProfile()
+	prof.InjectSchema = true
+	prof.ResumeCmd = nil
+	p := &fakeProcess{steps: []step{
+		exited(0, "Sure! Here is what I did...\n", ""),
+		exited(0, reply("s", envelope("completed", "", okSummary)), ""),
+	}}
+	run(t, p, request(prof, newLogs()))
+	golden(t, "repair-fresh", string(p.calls[1].cmd.Stdin))
+}
+
+func TestResumeRepairPromptQuotesTheExtractedPayload(t *testing.T) {
+	p := &fakeProcess{steps: []step{
+		exited(0, reply("s-1", map[string]any{"status": "done", "output": map[string]any{"summary": 3}, "extra": "<&>"}), ""),
+		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
+	}}
+	run(t, p, request(claudeProfile(), newLogs()))
+	golden(t, "repair-resume", string(p.calls[1].cmd.Stdin))
+}
+
+func TestRepairBlockCutsTheReplyAt8KiB(t *testing.T) {
+	long := strings.Repeat("é", 5000) // 10000 bytes, two per rune
+	prof := claudeProfile()
+	prof.ResumeCmd = nil
+	p := &fakeProcess{steps: []step{exited(0, long, ""), exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
+	run(t, p, request(prof, newLogs()))
+
+	prompt := string(p.calls[1].cmd.Stdin)
+	quoted := strings.Repeat("é", 4096) + "…[truncated]\n"
+	if !strings.Contains(prompt, "Previous reply:\n"+quoted+"Reply again") {
+		t.Errorf("prompt does not quote the first 8 KiB:\n%.200s…", prompt)
+	}
+}

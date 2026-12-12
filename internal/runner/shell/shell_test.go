@@ -37,6 +37,8 @@ func (p *fakeProcess) Spawn(ctx context.Context, cmd runner.Command) (runner.Pro
 
 type memLogs map[string]string
 
+func (l memLogs) WriteSchema(data []byte) (string, error) { return "", nil }
+
 func (l memLogs) Write(attempt int, stream string, data []byte) error {
 	l[strings.Join([]string{itoa(attempt), stream}, ".")] = string(data)
 	return nil

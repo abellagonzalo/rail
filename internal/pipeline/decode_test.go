@@ -96,7 +96,7 @@ func TestDecodeRejectsUnsupportedShapes(t *testing.T) {
 		"not yaml":       "yaml-syntax",
 		"empty stages":   "missing-field",
 		"missing stages": "missing-field",
-		"agent stage":    "wrong-type",
+		"agent stage":    "missing-field",
 		"top not map":    "wrong-type",
 	}
 	for name, src := range cases {

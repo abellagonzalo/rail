@@ -1,0 +1,2 @@
+{"behaviour":"completed","resume":null,"cwd":"$WORK","prompt":"Implement issue #11 in org/app:\nFix the flaky test\n"}
+{"behaviour":"completed","resume":"mock-session-1","cwd":"$WORK","prompt":"Open a pull request for branch mock branch.\n"}

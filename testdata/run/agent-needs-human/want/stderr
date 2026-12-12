@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage implement started
+stage implement needs-human in 200ms
+stage ask [on_needs_human] started
+stage ask [on_needs_human] completed in 100ms
+run finished: needs-human (exit 3) in 700ms

@@ -1,0 +1,42 @@
+version: 1
+name: agent-fatal
+default_agent: claude
+
+agents:
+  claude:
+    cmd: ["claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}"]
+    resume_cmd: ["claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}", "--resume", "{{session_id}}"]
+    prompt_via: stdin
+    extract_path: ".structured_output"
+    session_id_path: ".session_id"
+    error_if: '.is_error or .subtype != "success"'
+    error_message_path: ".result"
+    fatal_patterns: ["usage limit reached", "rate_limit_error"]
+    max_repair_retries: 1
+
+stages:
+  - id: implement
+    type: agent
+    timeout: 45m
+    prompt: |
+      Implement issue #11 in org/app:
+      Fix the flaky test
+    output_schema:
+      type: object
+      properties:
+        summary: { type: string }
+        branch: { type: string }
+      required: [summary, branch]
+  - id: report
+    type: deterministic
+    run: 'echo "${{ stages.implement.output.branch }} ${{ stages.implement.session_id }}"'
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: 'echo "${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }} session=${{ trigger.session_id ?? "none" }}"'
+on_needs_human:
+  stages:
+    - id: ask
+      type: deterministic
+      run: 'echo "${{ trigger.stage_id }} needs a human: ${{ trigger.message }} session=${{ trigger.session_id }}"'

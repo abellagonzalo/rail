@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage implement started
+stage implement error (invalid_output) in 300ms
+stage notify_failure [on_error] started
+stage notify_failure [on_error] completed in 100ms
+run finished: failed (exit 1) in 800ms
