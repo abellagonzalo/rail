@@ -1,0 +1,12 @@
+version: 1
+name: fails
+stages:
+  - id: first
+    type: deterministic
+    run: echo ok
+  - id: broken
+    type: deterministic
+    run: 'echo "partial output"; echo "something broke" >&2; echo "second line" >&2; exit 3'
+  - id: never
+    type: deterministic
+    run: touch never-ran

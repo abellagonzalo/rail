@@ -1,0 +1,85 @@
+package cli
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/store"
+)
+
+// seams are the hidden test seams of §11.2, or their real counterparts.
+type seams struct {
+	clock  engine.Clock
+	random string // run-id suffix
+}
+
+var hex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
+
+func readSeams(env []string) (seams, error) {
+	s := seams{clock: realClock{}}
+	vars := map[string]string{}
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			vars[k] = v
+		}
+	}
+	if v, ok := vars["RAIL_TEST_CLOCK"]; ok {
+		c, err := parseTestClock(v)
+		if err != nil {
+			return s, fmt.Errorf("invalid RAIL_TEST_CLOCK %q: %v", v, err)
+		}
+		s.clock = c
+	}
+	if v, ok := vars["RAIL_TEST_RANDOM"]; ok {
+		if !hex6.MatchString(v) {
+			return s, fmt.Errorf("invalid RAIL_TEST_RANDOM %q: want 6 lowercase hex characters", v)
+		}
+		s.random = v
+	} else {
+		r, err := store.RandomSuffix()
+		if err != nil {
+			return s, err
+		}
+		s.random = r
+	}
+	return s, nil
+}
+
+type realClock struct{}
+
+func (realClock) Now() time.Time { return time.Now() }
+
+// testClock returns its start time, then advances by step on every read.
+type testClock struct {
+	mu   sync.Mutex
+	next time.Time
+	step time.Duration
+}
+
+func parseTestClock(v string) (*testClock, error) {
+	startStr, stepStr, ok := strings.Cut(v, ",")
+	if !ok {
+		return nil, fmt.Errorf("want <RFC3339 start>,<step>")
+	}
+	start, err := time.Parse(time.RFC3339Nano, startStr)
+	if err != nil {
+		return nil, err
+	}
+	step, err := time.ParseDuration(stepStr)
+	if err != nil {
+		return nil, err
+	}
+	return &testClock{next: start, step: step}, nil
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := c.next
+	c.next = c.next.Add(c.step)
+	return t
+}

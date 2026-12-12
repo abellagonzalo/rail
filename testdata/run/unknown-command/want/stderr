@@ -1,0 +1,3 @@
+rail: unknown command "frobnicate"
+usage:
+  rail run <pipeline.yaml> [--state-dir <dir>]

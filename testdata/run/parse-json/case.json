@@ -1,0 +1,1 @@
+{"args": ["run", "--state-dir=.rail", "pipeline.yaml"]}

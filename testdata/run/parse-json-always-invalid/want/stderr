@@ -1,0 +1,4 @@
+run 20261212T143005Z-a1b2c3 started
+stage always started
+stage always error (invalid_output) in 100ms
+run finished: failed (exit 1) in 300ms
