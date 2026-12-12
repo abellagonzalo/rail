@@ -1,6 +1,8 @@
 rail: input "limits": invalid JSON: invalid character 'n' looking for beginning of object key string [invalid-input-json]
 rail: input "repo" is given more than once [duplicate-input]
 rail: input "stray" is not declared by the pipeline [undeclared-input]
+rail: input "limits" is given more than once [duplicate-input]
+rail: input "limits": invalid JSON: invalid character 'w' looking for beginning of object key string [invalid-input-json]
 rail: input "alpha" in extra.json is not declared by the pipeline [undeclared-input]
 rail: input "zeta" in extra.json is not declared by the pipeline [undeclared-input]
 rail: input "queue_file" is required [missing-input]

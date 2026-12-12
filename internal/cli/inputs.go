@@ -51,9 +51,9 @@ func resolveInputs(decl []pipeline.Input, args []string, file, wd string) (map[s
 	cli := map[string]any{}
 	for _, arg := range args {
 		key, raw, isJSON, _ := splitInput(arg) // already checked by parseRunArgs
-		if _, dup := cli[key]; dup {
+		_, dup := cli[key]
+		if dup {
 			fail("duplicate-input", "input %q is given more than once", key)
-			continue
 		}
 		var v any = raw
 		if isJSON {
@@ -62,6 +62,9 @@ func resolveInputs(decl []pipeline.Input, args []string, file, wd string) (map[s
 				fail("invalid-input-json", "input %q: invalid JSON: %v", key, err)
 			}
 			v = parsed
+		}
+		if dup {
+			continue
 		}
 		cli[key] = v
 		if !declared[key] {

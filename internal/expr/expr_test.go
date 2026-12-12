@@ -86,6 +86,8 @@ func TestEvalBoolErrors(t *testing.T) {
 		// non-boolean
 		{`inputs.repo`, `must be a boolean, got string`},
 		{`inputs.none`, `must be a boolean, got null`},
+		// get() would read a missing key as nil: it is not available
+		{`get(stages, "zz") == nil`, `"get" is not available here`},
 		// syntax
 		{`stages.pick.`, `unexpected`},
 	} {

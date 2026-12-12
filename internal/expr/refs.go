@@ -21,14 +21,12 @@ type Ref struct {
 
 // Refs lists every context reference in src, in source order.
 func Refs(src string) ([]Ref, error) {
-	tree, err := parser.Parse(src)
+	config := newConfig()
+	tree, err := parser.ParseWithConfig(src, config)
 	if err != nil {
 		return nil, oneLine(err)
 	}
-	skip := map[ast.Node]bool{}
-	locals := map[string]bool{}
-	ast.Walk(&tree.Node, collector{skip: skip, locals: locals})
-	l := &lister{skip: skip, locals: locals, inner: map[ast.Node]bool{}}
+	l := &lister{names: findNonRoots(tree, config), inner: map[ast.Node]bool{}}
 	ast.Walk(&tree.Node, l)
 
 	var refs []Ref
@@ -50,8 +48,7 @@ func Refs(src string) ([]Ref, error) {
 }
 
 type lister struct {
-	skip       map[ast.Node]bool
-	locals     map[string]bool
+	names      nonRoots
 	inner      map[ast.Node]bool // nodes that are the object of a member access
 	candidates []ast.Node
 }
@@ -69,10 +66,6 @@ func (l *lister) Visit(node *ast.Node) {
 	}
 }
 
-func (l *lister) isRoot(id *ast.IdentifierNode) bool {
-	return !l.skip[id] && !l.locals[id.Value] && id.Value != "$env"
-}
-
 // ref flattens a member chain ending at a context root.
 func (l *lister) ref(n ast.Node) (Ref, bool) {
 	var props []ast.Node
@@ -86,7 +79,7 @@ func (l *lister) ref(n ast.Node) (Ref, bool) {
 			n = m.Node
 			continue
 		case *ast.IdentifierNode:
-			if !l.isRoot(m) {
+			if !l.names.isRoot(m) {
 				return Ref{}, false
 			}
 			r := Ref{Root: m.Value, Column: m.Location().From + 1}

@@ -38,7 +38,7 @@ func Compile(src string) (*Program, error) {
 	if err != nil {
 		return nil, oneLine(err)
 	}
-	strictify(tree)
+	strictify(tree, config)
 	if _, err := checker.Check(tree, config); err != nil {
 		return nil, oneLine(err)
 	}
@@ -53,6 +53,11 @@ func newConfig() *conf.Config {
 	config := conf.CreateNew()
 	expr.Optimize(false)(config)
 	expr.Function(keyFn, strictKey)(config)
+	// get(m, k) reads a missing key as nil, which strict access forbids.
+	expr.DisableBuiltin("get")(config)
+	for name := range config.Disabled { // as expr.Compile does
+		delete(config.Builtins, name)
+	}
 	config.Check()
 	return config
 }
@@ -169,40 +174,58 @@ func describeKey(key any) string {
 //
 // The member access itself is kept, so `?.` still short-circuits its chain
 // on null.
-func strictify(tree *parser.Tree) {
-	skip := map[ast.Node]bool{}
-	locals := map[string]bool{}
-	ast.Walk(&tree.Node, collector{skip: skip, locals: locals})
-	ast.Walk(&tree.Node, &patcher{skip: skip, locals: locals})
+func strictify(tree *parser.Tree, config *conf.Config) {
+	ast.Walk(&tree.Node, &patcher{names: findNonRoots(tree, config)})
 }
 
-// collector finds identifiers that are not context roots: function names
-// and `let` variables.
+// nonRoots are the identifiers of an expression that are not context
+// roots: calls of known functions and `let` variables.
+type nonRoots struct {
+	callees map[ast.Node]bool
+	locals  map[string]bool
+}
+
+func findNonRoots(tree *parser.Tree, config *conf.Config) nonRoots {
+	nr := nonRoots{callees: map[ast.Node]bool{}, locals: map[string]bool{}}
+	ast.Walk(&tree.Node, collector{nr: nr, config: config})
+	return nr
+}
+
+// isRoot reports whether id reads the context.
+func (nr nonRoots) isRoot(id *ast.IdentifierNode) bool {
+	return !nr.callees[id] && !nr.locals[id.Value] && id.Value != "$env"
+}
+
 type collector struct {
-	skip   map[ast.Node]bool
-	locals map[string]bool
+	nr     nonRoots
+	config *conf.Config
 }
 
 func (c collector) Visit(node *ast.Node) {
 	switch n := (*node).(type) {
 	case *ast.CallNode:
+		// An unknown (or disabled) function name is left as a root, so
+		// that strict access reports it.
 		if id, ok := n.Callee.(*ast.IdentifierNode); ok {
-			c.skip[id] = true
+			_, fn := c.config.Functions[id.Value]
+			_, builtin := c.config.Builtins[id.Value]
+			if fn || builtin {
+				c.nr.callees[id] = true
+			}
 		}
 	case *ast.VariableDeclaratorNode:
-		c.locals[n.Name] = true
+		c.nr.locals[n.Name] = true
 	}
 }
 
 type patcher struct {
-	skip   map[ast.Node]bool
-	locals map[string]bool
+	names nonRoots
 }
 
 func (p *patcher) Visit(node *ast.Node) {
 	switch n := (*node).(type) {
 	case *ast.IdentifierNode:
-		if p.skip[n] || p.locals[n.Value] || n.Value == "$env" {
+		if !p.names.isRoot(n) {
 			return
 		}
 		env := &ast.IdentifierNode{Value: "$env"}

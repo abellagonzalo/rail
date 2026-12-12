@@ -3,4 +3,5 @@
   "--input", "limits:={nope",
   "--input", "repo=org/other",
   "--input", "stray=1",
+  "--input", "limits:={worse",
   "--input-file", "extra.json"]}
