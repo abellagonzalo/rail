@@ -11,14 +11,29 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
 2. For each issue, up to 10 per run: a git worktree at `.rail-worktrees/issue-<n>`
    on a fresh branch `rail/issue-<n>` from `origin/main`; an `implement` agent
    session that commits there; an `open_pr` session, resumed from it, that pushes
-   and opens a PR (`Closes #<n>`); then a comment linking the PR and removal of
-   the `ready-for-agent` label. The worktree is always removed; the branch stays.
+   and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of
+   the `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
+   worktree is always removed; the branch stays until the PR merges.
 3. needs-human: the agent's question is posted on the issue, which is relabelled
    `needs-info`; the next issue is picked up.
 4. error: the failure is posted on the issue, which is relabelled `needs-triage`;
    a fatal pattern, a CLI error or a failing `pick_issue`/`create_worktree`
    aborts the run.
-5. The outcome is appended to `.rail/notifications.log`.
+5. At the end of every run, `prune-merged-branches` deletes the local
+   `rail/issue-<n>` branches whose PR has merged.
+6. The outcome is appended to `.rail/notifications.log`.
+
+## Merging
+
+`auto-merge` runs `gh pr merge --auto --squash`: the PR merges once the checks
+required on `main` pass. With no branch protection on `main`, nothing is
+required and the PR merges straight away, unreviewed. Require a CI check on
+`main` (#22) before relying on this.
+
+It needs two repository settings: "Allow auto-merge" and "Automatically delete
+head branches" (`allow_auto_merge` and `delete_branch_on_merge`). The second
+removes the remote branch on merge, which is what `prune-merged-branches` looks
+for.
 
 ## Running it
 
@@ -37,6 +52,7 @@ the run is a harmless smoke test (empty queue, exit 0).
 
 The agents run with `--permission-mode=bypassPermissions`, so run this only
 where unattended edits, pushes and GitHub writes are acceptable. Claude Code
-refuses that mode as root outside a sandbox.
+refuses that mode as root; in a container that is a disposable sandbox, run
+`IS_SANDBOX=1 rail run …`.
 
 Exit codes: 0 queue drained, 1 aborted or failed, 3 needs-human, 130 interrupted.

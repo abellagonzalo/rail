@@ -4,7 +4,8 @@
 #
 # Works every open issue labelled ready-for-agent, oldest first, up to 10 per run:
 # a worktree on branch rail/issue-<n>, an implement session, then a PR from the
-# same session. See scripts/rail/README.md.
+# same session, with GitHub auto-merge (squash) turned on. See
+# scripts/rail/README.md.
 #
 # Every templated value reaches the shell through `env`, never pasted into
 # `run` (issue #44).
@@ -113,6 +114,14 @@ stages:
           TEXT: "rail opened ${{ stages.open_pr.output.pr_url }}"
         run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" && ./scripts/rail/relabel-issue "$REPO" "$N"
 
+      - id: auto_merge
+        type: deterministic
+        env:
+          REPO: "${{ inputs.repo }}"
+          PR_URL: "${{ stages.open_pr.output.pr_url }}"
+        run: ./scripts/rail/auto-merge "$REPO" "$PR_URL"
+        parse_json: always
+
     on_needs_human:
       then: next_iteration
       stages:
@@ -167,6 +176,9 @@ on_error:
 
 finally:
   stages:
+    - id: prune_merged_branches
+      type: deterministic
+      run: ./scripts/rail/prune-merged-branches
     - id: summary
       type: deterministic
       env:
