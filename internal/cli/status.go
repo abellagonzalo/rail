@@ -88,7 +88,7 @@ func statusCommand(args []string, stdio Stdio) int {
 		return fail(exitUsage, "unknown run id %s", sa.runID)
 	}
 	if err != nil {
-		return fail(exitFailed, "cannot read %s: %v", file, pathCause(err))
+		return fail(exitUsage, "cannot read %s: %v", file, pathCause(err))
 	}
 	if sa.asJSON {
 		_, _ = stdio.Out.Write(raw)
@@ -96,7 +96,7 @@ func statusCommand(args []string, stdio Stdio) int {
 	}
 	var st engine.State
 	if err := json.Unmarshal(raw, &st); err != nil {
-		return fail(exitFailed, "cannot parse %s: %v", file, err)
+		return fail(exitUsage, "cannot parse %s: %v", file, err)
 	}
 	writeStatus(stdio.Out, st)
 	return 0
