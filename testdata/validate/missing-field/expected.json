@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 1,
+      "column": 1,
+      "code": "missing-field",
+      "path": "name",
+      "message": "name is required"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 3,
+      "column": 5,
+      "code": "missing-field",
+      "path": "stages[0].run",
+      "message": "run is required"
+    }
+  ]
+}

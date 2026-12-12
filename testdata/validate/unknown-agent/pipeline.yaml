@@ -1,0 +1,11 @@
+version: 1
+name: demo
+agents:
+  c:
+    cmd: [c, "{{prompt}}"]
+default_agent: d
+stages:
+  - id: a
+    type: agent
+    agent: other
+    prompt: hi

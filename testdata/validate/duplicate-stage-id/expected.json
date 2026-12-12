@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 7,
+      "column": 9,
+      "code": "duplicate-stage-id",
+      "path": "stages[1].id",
+      "message": "stage id \"a\" is already used"
+    }
+  ]
+}

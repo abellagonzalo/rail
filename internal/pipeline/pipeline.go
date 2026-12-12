@@ -2,12 +2,39 @@
 // and its strict YAML decoding. It has no behaviour.
 package pipeline
 
-import "time"
+import (
+	"time"
+	"unicode/utf8"
+)
 
 // Pos is a 1-based line and column in the pipeline file.
 type Pos struct {
 	Line   int
 	Column int
+}
+
+// Field locates one scalar field in the file, for validation errors.
+type Field struct {
+	Pos  Pos    // the node's start
+	Path string // YAML path, e.g. stages[1].stages[2].prompt
+	// cols is the column of each rune of the value; nil unless the scalar
+	// is plain or quoted and written on one line.
+	cols  []int
+	value string
+}
+
+// At is the position of the byte offset off in the field's value: inside
+// the value when the scalar is plain or single-line quoted, otherwise the
+// node's start (spec §9.5).
+func (f Field) At(off int) Pos {
+	if off < 0 || off > len(f.value) {
+		return f.Pos
+	}
+	i := utf8.RuneCountInString(f.value[:off])
+	if i >= len(f.cols) {
+		return f.Pos
+	}
+	return Pos{f.Pos.Line, f.cols[i]}
 }
 
 // Pipeline is a decoded pipeline file.
@@ -76,6 +103,10 @@ type AgentProfile struct {
 	ErrorMessagePath string
 	FatalPatterns    []string // Go RE2 regexes
 	MaxRepairRetries int
+
+	// Fields locates extract_path, session_id_path, error_if,
+	// error_message_path and fatal_patterns[<i>].
+	Fields map[string]Field
 }
 
 // prompt_via modes.
@@ -140,4 +171,8 @@ type Stage struct {
 	OnNeedsHuman  *Hook
 	OnError       *Hook
 	Finally       *Hook
+
+	// Fields locates id, if, run, prompt, cwd, resume_session, message,
+	// output_schema and env.<KEY>.
+	Fields map[string]Field
 }

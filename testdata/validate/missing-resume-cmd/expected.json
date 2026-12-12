@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 11,
+      "column": 21,
+      "code": "missing-resume-cmd",
+      "path": "stages[0].resume_session",
+      "message": "resume_session needs a profile with resume_cmd"
+    }
+  ]
+}

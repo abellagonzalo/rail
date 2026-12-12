@@ -1,0 +1,29 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 11,
+      "column": 20,
+      "code": "invalid-output-schema",
+      "path": "stages[0].output_schema",
+      "message": "output_schema is not valid JSON Schema (Draft 2020-12): /required: got string, want array"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 16,
+      "column": 20,
+      "code": "invalid-output-schema",
+      "path": "stages[1].output_schema",
+      "message": "output_schema must have type: object"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 20,
+      "column": 20,
+      "code": "invalid-output-schema",
+      "path": "stages[2].output_schema",
+      "message": "output_schema is only allowed with envelope: true"
+    }
+  ]
+}

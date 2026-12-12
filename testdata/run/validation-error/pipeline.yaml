@@ -1,0 +1,34 @@
+version: 1
+name: demo
+stages:
+  - id: a
+    colour: red
+    type: deterministic
+    run: echo
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: in_body
+        type: deterministic
+        run: echo ${{ stages.a.output }}
+    on_error:
+      stages:
+        - id: in_on_error
+          type: deterministic
+          run: echo ${{ stages.in_body.output }}
+    finally:
+      stages:
+        - id: in_finally
+          type: deterministic
+          run: echo ${{ stages.in_on_error.status }}
+on_error:
+  stages:
+    - id: notify
+      type: deterministic
+      run: echo ${{ stages.a.status }} ${{ trigger.stage_id }}
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: echo ${{ stages.notify.status }}

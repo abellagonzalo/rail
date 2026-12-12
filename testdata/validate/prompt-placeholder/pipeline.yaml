@@ -1,0 +1,13 @@
+version: 1
+name: demo
+agents:
+  arg:
+    cmd: [c]
+  stdin:
+    prompt_via: stdin
+    cmd: [c, "{{prompt}}"]
+stages:
+  - id: a
+    type: agent
+    agent: arg
+    prompt: hi

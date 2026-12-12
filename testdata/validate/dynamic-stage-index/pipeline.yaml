@@ -1,0 +1,11 @@
+version: 1
+name: demo
+inputs:
+  k: {}
+stages:
+  - id: a
+    type: deterministic
+    run: echo
+  - id: b
+    type: deterministic
+    run: echo ${{ stages[inputs.k].status }} ${{ stages["a"].status }}

@@ -1,0 +1,37 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 18,
+      "column": 25,
+      "code": "unguarded-maybe-present",
+      "path": "stages[1].on_error.stages[0].run",
+      "message": "stages.in_body may not have run here; guard the read with \"in_body\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 23,
+      "column": 25,
+      "code": "unguarded-maybe-present",
+      "path": "stages[1].finally.stages[0].run",
+      "message": "stages.in_on_error may not have run here; guard the read with \"in_on_error\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 28,
+      "column": 21,
+      "code": "unguarded-maybe-present",
+      "path": "on_error.stages[0].run",
+      "message": "stages.a may not have run here; guard the read with \"a\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 33,
+      "column": 21,
+      "code": "unguarded-maybe-present",
+      "path": "finally.stages[0].run",
+      "message": "stages.notify may not have run here; guard the read with \"notify\" in stages"
+    }
+  ]
+}

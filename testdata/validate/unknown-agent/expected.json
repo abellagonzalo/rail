@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 16,
+      "code": "unknown-agent",
+      "path": "default_agent",
+      "message": "default_agent \"d\" names no profile"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 10,
+      "column": 12,
+      "code": "unknown-agent",
+      "path": "stages[0].agent",
+      "message": "agent \"other\" names no profile"
+    }
+  ]
+}

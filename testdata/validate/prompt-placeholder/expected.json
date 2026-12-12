@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 5,
+      "column": 10,
+      "code": "prompt-placeholder",
+      "path": "agents.arg.cmd",
+      "message": "{{prompt}} is required with prompt_via: arg"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 8,
+      "column": 10,
+      "code": "prompt-placeholder",
+      "path": "agents.stdin.cmd",
+      "message": "{{prompt}} is not allowed with prompt_via: stdin"
+    }
+  ]
+}

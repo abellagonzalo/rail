@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/expr-lang/expr/ast"
-	"github.com/expr-lang/expr/parser"
 )
 
 // Ref is one read of the context in an expression, for `rail validate`'s
@@ -17,34 +16,9 @@ type Ref struct {
 	Dynamic bool
 	// Column is the 1-based column (in runes) of the root in the expression.
 	Column int
-}
-
-// Refs lists every context reference in src, in source order.
-func Refs(src string) ([]Ref, error) {
-	config := newConfig()
-	tree, err := parser.ParseWithConfig(src, config)
-	if err != nil {
-		return nil, oneLine(err)
-	}
-	l := &lister{names: findNonRoots(tree, config), inner: map[ast.Node]bool{}}
-	ast.Walk(&tree.Node, l)
-
-	var refs []Ref
-	for _, n := range l.candidates {
-		if l.inner[n] {
-			continue
-		}
-		if r, ok := l.ref(n); ok {
-			refs = append(refs, r)
-		}
-	}
-	// candidates are in post-order; source order is by column.
-	for i := 1; i < len(refs); i++ {
-		for j := i; j > 0 && refs[j].Column < refs[j-1].Column; j-- {
-			refs[j], refs[j-1] = refs[j-1], refs[j]
-		}
-	}
-	return refs, nil
+	// Guards are the stage ids X whose `"X" in stages` guards this read
+	// inside the expression (Guard forms (b) and (c) of §9.4).
+	Guards []string
 }
 
 type lister struct {

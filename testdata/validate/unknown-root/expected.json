@@ -1,0 +1,29 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 19,
+      "code": "unknown-root",
+      "path": "stages[0].run",
+      "message": "unknown root \"secrets\" (allowed: inputs, env, run, loop, stages, trigger)"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 40,
+      "code": "unknown-root",
+      "path": "stages[0].run",
+      "message": "loop is only available in the loop body and loop hooks"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 62,
+      "code": "unknown-root",
+      "path": "stages[0].run",
+      "message": "trigger is only available in on_error and on_needs_human"
+    }
+  ]
+}

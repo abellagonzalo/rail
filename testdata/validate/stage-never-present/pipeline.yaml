@@ -1,0 +1,27 @@
+version: 1
+name: demo
+stages:
+  - id: a
+    type: deterministic
+    if: stages.a.status == "x" || stages.b.status == "x"
+    run: echo
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: in_body
+        type: deterministic
+        run: echo ${{ stages.l.status }}
+    on_error:
+      stages:
+        - id: in_on_error
+          type: deterministic
+          run: echo
+    on_needs_human:
+      stages:
+        - id: in_on_needs_human
+          type: deterministic
+          run: echo ${{ stages.in_on_error.status }}
+  - id: b
+    type: deterministic
+    run: echo ${{ stages.in_body.output }}

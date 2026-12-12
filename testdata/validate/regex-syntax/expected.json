@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 27,
+      "code": "regex-syntax",
+      "path": "agents.c.fatal_patterns[1]",
+      "message": "fatal pattern does not compile: error parsing regexp: missing closing ): `usage (limit`"
+    }
+  ]
+}

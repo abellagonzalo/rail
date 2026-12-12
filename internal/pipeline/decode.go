@@ -33,17 +33,24 @@ func (es Errors) Error() string {
 
 // Decode strictly decodes a pipeline file. Unknown keys, wrong types and
 // missing required fields are errors; all of them are reported at once.
+// Unless the file is not YAML, the pipeline is returned even with errors,
+// holding what could be decoded, so that validation can go on.
 func Decode(src []byte) (*Pipeline, Errors) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(src, &doc); err != nil {
 		return nil, Errors{syntaxError(err)}
 	}
-	d := &decoder{}
+	d := &decoder{
+		lines:     strings.Split(string(src), "\n"),
+		templated: map[*yaml.Node]bool{},
+		skip:      map[*yaml.Node]bool{},
+	}
 	p := &Pipeline{}
 	if len(doc.Content) == 0 {
 		d.fail(Pos{1, 1}, "wrong-type", "", "the pipeline must be a mapping")
 	} else {
 		d.pipeline(doc.Content[0], p)
+		d.templates(doc.Content[0], "")
 	}
 	if len(d.errs) > 0 {
 		sort.SliceStable(d.errs, func(i, j int) bool {
@@ -56,7 +63,7 @@ func Decode(src []byte) (*Pipeline, Errors) {
 			}
 			return a.Code < b.Code
 		})
-		return nil, d.errs
+		return p, d.errs
 	}
 	return p, nil
 }
@@ -80,6 +87,10 @@ type decoder struct {
 
 	agents       map[string]*AgentProfile
 	defaultAgent string
+
+	lines     []string            // the source, for Field columns
+	templated map[*yaml.Node]bool // scalars of templated fields (§4.6)
+	skip      map[*yaml.Node]bool // values of unknown fields
 }
 
 // where is the place a stage list sits in, for the placement rules of §5.5.
@@ -111,6 +122,7 @@ func (d *decoder) fields(n *yaml.Node, path, what string, allowed ...string) (ma
 		k, v := n.Content[i], n.Content[i+1]
 		if !contains(allowed, k.Value) {
 			d.fail(pos(k), "unknown-field", join(path, k.Value), "unknown field %q", k.Value)
+			d.skip[v] = true
 			continue
 		}
 		out[k.Value] = v
@@ -281,6 +293,24 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 		}
 	}
 	m, _ := d.fields(n, path, "a stage", allowed...)
+	s.Fields = map[string]Field{}
+	for _, k := range []string{"id", "if", "run", "prompt", "cwd", "resume_session", "message", "output_schema"} {
+		if v, ok := m[k]; ok {
+			s.Fields[k] = d.field(v, join(path, k))
+		}
+	}
+	for _, k := range []string{"run", "prompt", "cwd", "resume_session", "message"} {
+		if v, ok := m[k]; ok {
+			d.templated[v] = true
+		}
+	}
+	if v, ok := m["env"]; ok && v.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			key, val := v.Content[i], v.Content[i+1]
+			s.Fields["env."+key.Value] = d.field(val, join(path, "env."+key.Value))
+			d.templated[val] = true
+		}
+	}
 
 	if v, ok := d.required(m, n, path, "id"); ok {
 		if id, ok := d.str(v, join(path, "id"), "id"); ok {
@@ -606,6 +636,18 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 	if !ok {
 		return p
 	}
+	p.Fields = map[string]Field{}
+	for _, k := range []string{"extract_path", "session_id_path", "error_if", "error_message_path"} {
+		if v, ok := m[k]; ok {
+			p.Fields[k] = d.field(v, join(path, k))
+		}
+	}
+	if v, ok := m["fatal_patterns"]; ok && v.Kind == yaml.SequenceNode {
+		for i, item := range v.Content {
+			k := fmt.Sprintf("fatal_patterns[%d]", i)
+			p.Fields[k] = d.field(item, join(path, k))
+		}
+	}
 	if v, ok := m["prompt_via"]; ok {
 		if v.Kind != yaml.ScalarNode || !contains(promptVias, v.Value) {
 			d.fail(pos(v), "wrong-type", join(path, "prompt_via"), "prompt_via must be one of %s", strings.Join(promptVias, ", "))
@@ -702,4 +744,101 @@ func (d *decoder) strings(n *yaml.Node, path, key string) []string {
 		out = append(out, item.Value)
 	}
 	return out
+}
+
+// field locates the scalar n. Its columns are known when it is plain or
+// quoted and written on one line: the raw text from the node's column is
+// matched against the value, rune by rune.
+func (d *decoder) field(n *yaml.Node, path string) Field {
+	f := Field{Pos: pos(n), Path: path, value: n.Value}
+	if n.Kind != yaml.ScalarNode || n.Line < 1 || n.Line > len(d.lines) {
+		return f
+	}
+	line := []rune(d.lines[n.Line-1])
+	if n.Column < 1 || n.Column > len(line) {
+		return f
+	}
+	raw := line[n.Column-1:]
+	val := []rune(n.Value)
+	cols := make([]int, 0, len(val))
+	switch n.Style &^ yaml.TaggedStyle {
+	case 0: // plain
+		if len(raw) < len(val) || string(raw[:len(val)]) != n.Value {
+			return f
+		}
+		for i := range val {
+			cols = append(cols, n.Column+i)
+		}
+	case yaml.SingleQuotedStyle:
+		j := 1
+		for _, r := range val {
+			switch {
+			case j >= len(raw):
+				return f
+			case r == '\'' && j+1 < len(raw) && raw[j] == '\'' && raw[j+1] == '\'':
+				cols = append(cols, n.Column+j)
+				j += 2
+			case raw[j] == r && r != '\'':
+				cols = append(cols, n.Column+j)
+				j++
+			default:
+				return f
+			}
+		}
+		if j >= len(raw) || raw[j] != '\'' {
+			return f
+		}
+	case yaml.DoubleQuotedStyle:
+		j := 1
+		for _, r := range val {
+			switch {
+			case j >= len(raw):
+				return f
+			case raw[j] == '\\':
+				if j+1 >= len(raw) {
+					return f
+				}
+				width := map[rune]int{'x': 4, 'u': 6, 'U': 10}[raw[j+1]]
+				if width == 0 {
+					width = 2
+				}
+				cols = append(cols, n.Column+j)
+				j += width
+			case raw[j] == r && r != '"':
+				cols = append(cols, n.Column+j)
+				j++
+			default:
+				return f
+			}
+		}
+		if j >= len(raw) || raw[j] != '"' {
+			return f
+		}
+	default:
+		return f
+	}
+	f.cols = cols
+	return f
+}
+
+// templates reports `${{` in every scalar that is not a templated field
+// (§4.6). Values of unknown fields are already errors and are skipped.
+func (d *decoder) templates(n *yaml.Node, path string) {
+	if d.skip[n] {
+		return
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			d.templates(n.Content[i+1], join(path, n.Content[i].Value))
+		}
+	case yaml.SequenceNode:
+		for i, c := range n.Content {
+			d.templates(c, fmt.Sprintf("%s[%d]", path, i))
+		}
+	case yaml.ScalarNode:
+		if !d.templated[n] && strings.Contains(n.Value, "${{") {
+			d.fail(pos(n), "template-not-allowed", path, "${{ }} is not allowed in %s", path)
+		}
+	}
 }

@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 3,
+      "column": 1,
+      "code": "unknown-field",
+      "path": "colour",
+      "message": "unknown field \"colour\""
+    }
+  ]
+}

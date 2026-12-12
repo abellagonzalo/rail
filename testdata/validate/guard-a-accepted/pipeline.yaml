@@ -1,0 +1,21 @@
+version: 1
+name: demo
+stages:
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: pick
+        type: deterministic
+        run: echo
+    on_error:
+      stages:
+        - id: h
+          type: deterministic
+          if: '"pick" in stages && stages.pick.status == "completed"'
+          run: echo ${{ stages.pick.output }}
+        - id: h2
+          type: deterministic
+          if: '"pick" in stages'
+          cwd: ${{ stages.pick.output.path }}
+          run: echo

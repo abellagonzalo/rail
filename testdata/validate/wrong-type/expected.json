@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 7,
+      "column": 17,
+      "code": "wrong-type",
+      "path": "stages[0].parse_json",
+      "message": "parse_json must be one of auto, always, never"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 9,
+      "code": "stage-never-present",
+      "path": "stages[0].if",
+      "message": "stages.a is never present here"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 35,
+      "code": "stage-never-present",
+      "path": "stages[0].if",
+      "message": "stages.b is never present here"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 14,
+      "column": 23,
+      "code": "stage-never-present",
+      "path": "stages[1].stages[0].run",
+      "message": "stages.l is never present here"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 24,
+      "column": 25,
+      "code": "stage-never-present",
+      "path": "stages[1].on_needs_human.stages[0].run",
+      "message": "stages.in_on_error is never present here"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 27,
+      "column": 19,
+      "code": "stage-never-present",
+      "path": "stages[2].run",
+      "message": "stages.in_body is never present here"
+    }
+  ]
+}

@@ -14,11 +14,11 @@ import (
 	"syscall"
 
 	"github.com/abellagonzalo/rail/internal/engine"
-	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/proc"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
 	"github.com/abellagonzalo/rail/internal/runner/shell"
 	"github.com/abellagonzalo/rail/internal/store"
+	"github.com/abellagonzalo/rail/internal/validate"
 )
 
 // Stdio is the process's standard streams.
@@ -61,6 +61,7 @@ func notifyInterrupts() (names <-chan string, stop func()) {
 
 const usage = `usage:
   rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]
+  rail validate <pipeline.yaml> [--json]
 `
 
 // errUsage marks errors that print the usage text.
@@ -77,6 +78,8 @@ func Main(args []string, env []string, stdio Stdio) int {
 	switch args[0] {
 	case "run":
 		return runCommand(args[1:], env, stdio)
+	case "validate":
+		return validateCommand(args[1:], stdio)
 	default:
 		return usageError(stdio, fmt.Sprintf("unknown command %q", args[0]))
 	}
@@ -168,11 +171,9 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 	if err != nil {
 		return fail(exitUsage, "cannot read pipeline file %s: %v", ra.pipelineFile, pathCause(err))
 	}
-	p, errs := pipeline.Decode(src)
+	p, errs := validate.Validate(src)
 	if len(errs) > 0 {
-		for _, e := range errs {
-			fmt.Fprintf(stdio.Err, "%s:%d:%d: %s [%s]\n", ra.pipelineFile, e.Line, e.Column, e.Message, e.Code)
-		}
+		writeErrors(stdio.Err, ra.pipelineFile, errs)
 		return exitUsage
 	}
 	inputs, inErrs := resolveInputs(p.Inputs, ra.inputs, ra.inputFile, wd)

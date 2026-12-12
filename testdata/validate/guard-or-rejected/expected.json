@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 15,
+      "column": 39,
+      "code": "unguarded-maybe-present",
+      "path": "stages[0].on_error.stages[0].if",
+      "message": "stages.pick may not have run here; guard the read with \"pick\" in stages"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 7,
+      "column": 14,
+      "code": "invalid-duration",
+      "path": "stages[0].timeout",
+      "message": "invalid duration \"${{ inputs.t }}m\""
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 7,
+      "column": 14,
+      "code": "template-not-allowed",
+      "path": "stages[0].timeout",
+      "message": "${{ }} is not allowed in stages[0].timeout"
+    }
+  ]
+}

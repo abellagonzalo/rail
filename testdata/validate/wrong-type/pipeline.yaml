@@ -1,0 +1,7 @@
+version: 1
+name: demo
+stages:
+  - id: a
+    type: deterministic
+    run: echo
+    parse_json: sometimes

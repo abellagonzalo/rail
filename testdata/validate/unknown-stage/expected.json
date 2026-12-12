@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 19,
+      "code": "unknown-stage",
+      "path": "stages[0].run",
+      "message": "no stage has id \"nope\""
+    }
+  ]
+}

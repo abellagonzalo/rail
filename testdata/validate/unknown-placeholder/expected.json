@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 5,
+      "column": 28,
+      "code": "unknown-placeholder",
+      "path": "agents.c.cmd[2]",
+      "message": "placeholder {{session_id}} is not allowed in cmd"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 5,
+      "column": 46,
+      "code": "unknown-placeholder",
+      "path": "agents.c.cmd[3]",
+      "message": "placeholder {{model}} is not allowed in cmd"
+    }
+  ]
+}
