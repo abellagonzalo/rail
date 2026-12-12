@@ -1,0 +1,22 @@
+run 20261212T143005Z-a1b2c3 started
+stage process started
+[1] stage skip_even started
+[1] stage skip_even skipped in 100ms
+[1] stage work started
+[1] stage work completed in 100ms
+[1] stage tidy [finally] started
+[1] stage tidy [finally] completed in 100ms
+[2] stage skip_even started
+[2] stage skip_even completed in 100ms
+[2] stage tidy [finally] started
+[2] stage tidy [finally] completed in 100ms
+[3] stage skip_even started
+[3] stage skip_even skipped in 100ms
+[3] stage work started
+[3] stage work completed in 100ms
+[3] stage tidy [finally] started
+[3] stage tidy [finally] completed in 100ms
+stage process completed in 2700ms
+stage after started
+stage after completed in 100ms
+run finished: completed (exit 0) in 3100ms

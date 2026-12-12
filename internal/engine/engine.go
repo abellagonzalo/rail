@@ -45,6 +45,21 @@ var exitCodes = map[string]int{
 	RunInterrupted: 130,
 }
 
+// Iteration exits and loop exits (§5.4).
+const (
+	ExitEnd           = "end"
+	ExitNextIteration = "next_iteration"
+	ExitBreak         = "break"
+	ExitMaxIterations = "max_iterations"
+	ExitAbort         = "abort"
+)
+
+// Hook levels of the hook_triggered event.
+const (
+	levelLoop     = "loop"
+	levelPipeline = "pipeline"
+)
+
 type run struct {
 	cfg     Config
 	ports   Ports
@@ -52,9 +67,34 @@ type run struct {
 	seq     int
 	context map[string]any // what expressions read (§4.1)
 	stages  map[string]any // the context's `stages` root
+
+	loopIdx int      // the loop's index in state.Stages, while it runs
+	loopIDs []string // stages present from the current iteration (§4.3)
 }
 
-// Run executes the pipeline's top-level stages in order.
+// placement is where a stage list runs: in or out of the loop, in or out of a hook.
+type placement struct {
+	iteration int    // 0 outside the loop
+	hook      string // "" outside hooks
+}
+
+// listEnd is how a stage list ended (§5.2).
+type listEnd struct {
+	kind    endKind
+	action  string  // endControl: the fired action
+	message string  // endControl: the control message
+	trigger Trigger // endStop: the stage that stopped the list
+}
+
+type endKind int
+
+const (
+	endDone    endKind = iota // every stage completed or was skipped
+	endControl                // a control stage fired (or the loop was aborted by one)
+	endStop                   // a stage ended needs-human or error
+)
+
+// Run executes the pipeline: its top-level stages, then its hooks (§5).
 func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}}
 	inputs := cfg.Inputs
@@ -89,95 +129,393 @@ func Run(ctx context.Context, cfg Config, ports Ports) (Outcome, error) {
 		return Outcome{}, err
 	}
 
-	status := RunCompleted
-	for _, st := range cfg.Pipeline.Stages {
-		res, err := r.runStage(ctx, st)
+	p := cfg.Pipeline
+	end, err := r.runList(ctx, p.Stages, placement{})
+	if err != nil {
+		return Outcome{}, err
+	}
+	status, message := RunCompleted, ""
+	switch end.kind {
+	case endControl: // only abort is allowed at the top level
+		status, message = RunFailed, end.message
+	case endStop:
+		trig := end.trigger
+		r.state.Trigger = &trig
+		status, message = RunFailed, trig.Message
+		if trig.Status == StatusNeedsHuman {
+			status = RunNeedsHuman
+		}
+		_, hookEnd, err := r.runTriggeredHook(ctx, p.OnError, p.OnNeedsHuman, levelPipeline, placement{}, trig)
 		if err != nil {
 			return Outcome{}, err
 		}
-		if res.Status == StatusError {
-			status = RunFailed
-			break
-		}
-		if res.Status == StatusNeedsHuman {
-			status = RunNeedsHuman
-			break
+		if hookEnd.kind == endStop { // a pipeline hook failure fires nothing
+			status, message = RunFailed, hookEnd.trigger.Message
 		}
 	}
 
+	r.context["run"] = map[string]any{"status": status, "message": message}
+	failed, err := r.runFinally(ctx, p.Finally, levelPipeline, placement{})
+	if err != nil {
+		return Outcome{}, err
+	}
+	if failed {
+		status = RunFailed
+	}
 	return r.finish(status)
 }
 
-func (r *run) runStage(ctx context.Context, st pipeline.Stage) (StageResult, error) {
-	startedAt := r.ports.Clock.Now()
-	r.state.Stages = append(r.state.Stages, StageRecord{ID: st.ID, StartedAt: FormatTime(startedAt)})
-	idx := len(r.state.Stages) - 1
-	if err := r.ports.Store.SaveState(r.state); err != nil {
-		return StageResult{}, err
+// runList runs a stage list in order until a stage stops it (§5.2).
+func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc placement) (listEnd, error) {
+	for _, st := range stages {
+		res, action, err := r.runStage(ctx, st, sc)
+		if err != nil {
+			return listEnd{}, err
+		}
+		if action != "" {
+			return listEnd{kind: endControl, action: action, message: res.Message}, nil
+		}
+		if res.Status == StatusError || res.Status == StatusNeedsHuman {
+			return listEnd{kind: endStop, trigger: triggerOf(st.ID, res.Result)}, nil
+		}
 	}
-	if err := r.emit(startedAt, EventStageStarted, stageFields(st.ID)...); err != nil {
-		return StageResult{}, err
+	return listEnd{kind: endDone}, nil
+}
+
+// runHook runs an on_error or on_needs_human hook. A hook with no stages
+// runs nothing and emits nothing.
+func (r *run) runHook(ctx context.Context, h *pipeline.Hook, name, level string, sc placement, triggerID *string) (listEnd, error) {
+	if h == nil || len(h.Stages) == 0 {
+		return listEnd{kind: endDone}, nil
+	}
+	if err := r.emitHookTriggered(level, name, sc, triggerID); err != nil {
+		return listEnd{}, err
+	}
+	return r.runList(ctx, h.Stages, placement{iteration: sc.iteration, hook: name})
+}
+
+// runTriggeredHook runs onError or onNeedsHuman, whichever the trigger's
+// status selects, with `trigger` in the context. It returns the hook it chose.
+func (r *run) runTriggeredHook(ctx context.Context, onError, onNeedsHuman *pipeline.Hook, level string, sc placement, t Trigger) (*pipeline.Hook, listEnd, error) {
+	hook, name := onError, pipeline.HookOnError
+	if t.Status == StatusNeedsHuman {
+		hook, name = onNeedsHuman, pipeline.HookOnNeedsHuman
+	}
+	r.context["trigger"] = triggerValue(t)
+	defer delete(r.context, "trigger")
+	end, err := r.runHook(ctx, hook, name, level, sc, &t.StageID)
+	return hook, end, err
+}
+
+// runFinally runs every stage of a finally hook, best-effort (§5.6), and
+// reports whether any of them failed.
+func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc placement) (bool, error) {
+	if h == nil || len(h.Stages) == 0 {
+		return false, nil
+	}
+	if err := r.emitHookTriggered(level, pipeline.HookFinally, sc, nil); err != nil {
+		return false, err
+	}
+	failed := false
+	for _, st := range h.Stages {
+		res, _, err := r.runStage(ctx, st, placement{iteration: sc.iteration, hook: pipeline.HookFinally})
+		if err != nil {
+			return false, err
+		}
+		if res.Status == StatusError || res.Status == StatusNeedsHuman {
+			failed = true
+		}
+	}
+	return failed, nil
+}
+
+func (r *run) emitHookTriggered(level, name string, sc placement, triggerID *string) error {
+	var trig any
+	if triggerID != nil {
+		trig = *triggerID
+	}
+	return r.emit(r.ports.Clock.Now(), EventHookTriggered,
+		Field{"level", level}, Field{"hook", name}, Field{"iteration", iterationValue(sc)},
+		Field{"trigger_stage_id", trig})
+}
+
+// records is the record list a stage at sc is appended to.
+func (r *run) records(sc placement) *[]StageRecord {
+	if sc.iteration > 0 {
+		return &r.currentIteration().Stages
+	}
+	return &r.state.Stages
+}
+
+// runStage runs one stage and records it. action is set when the stage
+// ends its list through control: a fired control stage's action, or abort
+// for a loop that a control abort ended.
+func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (res StageResult, action string, err error) {
+	startedAt := r.ports.Clock.Now()
+	rec := StageRecord{ID: st.ID, StartedAt: FormatTime(startedAt)}
+	if sc.hook != "" {
+		h := sc.hook
+		rec.Hook = &h
+	}
+	recs := r.records(sc)
+	*recs = append(*recs, rec)
+	idx := len(*recs) - 1
+	if err := r.ports.Store.SaveState(r.state); err != nil {
+		return res, "", err
+	}
+	if err := r.emit(startedAt, EventStageStarted, stageFields(st.ID, sc)...); err != nil {
+		return res, "", err
 	}
 
-	res := r.execute(ctx, st)
+	if st.Type == pipeline.TypeLoop {
+		r.loopIdx = idx
+		res, action, err = r.runLoop(ctx, st)
+		if err != nil {
+			return res, "", err
+		}
+	} else {
+		var fired bool
+		res, fired = r.execute(ctx, st, sc)
+		if fired {
+			action = st.Action
+		}
+	}
 
 	finishedAt := r.ports.Clock.Now()
 	fin := FormatTime(finishedAt)
 	dur := durationMS(startedAt, finishedAt)
-	rec := &r.state.Stages[idx]
-	rec.FinishedAt = &fin
-	rec.DurationMS = &dur
-	rec.ExitCode = res.ExitCode
-	rec.Attempts = res.Attempts
+	done := &(*r.records(sc))[idx]
+	done.FinishedAt = &fin
+	done.DurationMS = &dur
+	done.ExitCode = res.ExitCode
+	done.Attempts = res.Attempts
 	result := res.Result
-	rec.Result = &result
+	done.Result = &result
 	r.stages[st.ID] = resultValue(result)
-	if err := r.ports.Store.SaveState(r.state); err != nil {
-		return StageResult{}, err
+	if sc.iteration > 0 {
+		r.loopIDs = append(r.loopIDs, st.ID)
 	}
-	err := r.emit(finishedAt, EventStageFinished, append(stageFields(st.ID),
+	if err := r.ports.Store.SaveState(r.state); err != nil {
+		return res, "", err
+	}
+	err = r.emit(finishedAt, EventStageFinished, append(stageFields(st.ID, sc),
 		Field{"status", res.Status}, Field{"reason", res.Reason}, Field{"duration_ms", dur})...)
-	return res, err
+	return res, action, err
 }
 
 // execute evaluates the stage's `if`, renders its templated fields and
-// runs it (§5.2 steps 1–3).
-func (r *run) execute(ctx context.Context, st pipeline.Stage) StageResult {
-	if st.If != "" {
-		ok, err := expr.EvalBool(st.If, r.context)
+// runs it (§5.2 steps 1–3). fired is set when a control stage fired.
+func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res StageResult, fired bool) {
+	if ok, res := r.predicate(st); !ok {
+		return res, false
+	}
+	if st.Type == pipeline.TypeControl {
+		msg, err := expr.Render(st.Message, r.context)
 		if err != nil {
-			return failure(ReasonPredicate, "if: "+err.Error())
+			return failure(ReasonRender, "message: "+err.Error()), false
 		}
-		if !ok {
-			return StageResult{Result: Result{Status: StatusSkipped}}
-		}
+		return StageResult{Result: Result{Status: StatusCompleted, Message: msg}}, true
 	}
 	run, err := expr.Render(st.Run, r.context)
 	if err != nil {
-		return failure(ReasonRender, "run: "+err.Error())
+		return failure(ReasonRender, "run: "+err.Error()), false
 	}
 	cwd, err := expr.Render(st.Cwd, r.context)
 	if err != nil {
-		return failure(ReasonRender, "cwd: "+err.Error())
+		return failure(ReasonRender, "cwd: "+err.Error()), false
 	}
 	env := make(map[string]string, len(st.Env))
 	for _, k := range sortedKeys(st.Env) {
 		v, err := expr.Render(st.Env[k], r.context)
 		if err != nil {
-			return failure(ReasonRender, "env."+k+": "+err.Error())
+			return failure(ReasonRender, "env."+k+": "+err.Error()), false
 		}
 		env[k] = v
 	}
 	return r.ports.Runner.Run(ctx, Request{
-		StageID:   st.ID,
-		Iteration: 0,
-		Run:       run,
-		Cwd:       r.resolveCwd(cwd),
-		Env:       layerEnv(r.cfg.Env, env),
-		Timeout:   st.Timeout,
-		ParseJSON: st.ParseJSON,
-		Logs:      r.ports.Store.StageLogs(0, st.ID),
-	})
+		StageID:      st.ID,
+		Iteration:    sc.iteration,
+		Run:          run,
+		Cwd:          r.resolveCwd(cwd),
+		Env:          layerEnv(r.cfg.Env, env),
+		Timeout:      st.Timeout,
+		ParseJSON:    st.ParseJSON,
+		Envelope:     st.Envelope,
+		OutputSchema: st.OutputSchema,
+		Logs:         r.ports.Store.StageLogs(sc.iteration, st.ID),
+	}), false
+}
+
+// predicate evaluates the stage's `if` (§4.5). When the stage must not run,
+// ok is false and res is its result.
+func (r *run) predicate(st pipeline.Stage) (ok bool, res StageResult) {
+	if st.If == "" {
+		return true, res
+	}
+	holds, err := expr.EvalBool(st.If, r.context)
+	if err != nil {
+		return false, failure(ReasonPredicate, "if: "+err.Error())
+	}
+	if !holds {
+		return false, StageResult{Result: Result{Status: StatusSkipped}}
+	}
+	return true, res
+}
+
+// runLoop runs the loop's iterations (§5.4) and returns the loop's own
+// result. action is abort when a control abort ended the loop.
+func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, string, error) {
+	if ok, res := r.predicate(st); !ok {
+		return res, "", nil
+	}
+	iterations, completedCount := 0, 0
+	loopExit := ""
+	var result Result // the loop's result, but for its output
+	controlAbort := false
+
+	for loopExit == "" {
+		if iterations == st.MaxIterations {
+			loopExit = ExitMaxIterations
+			result = Result{Status: StatusCompleted}
+			break
+		}
+		iterations++
+		r.clearLoopStages()
+		loopCtx := map[string]any{"id": st.ID, "iteration": iterations, "completed_count": completedCount}
+		r.context["loop"] = loopCtx
+
+		startedAt := r.ports.Clock.Now()
+		rec := &r.state.Stages[r.loopIdx]
+		rec.Iterations = append(rec.Iterations, IterationRecord{
+			Iteration: iterations, StartedAt: FormatTime(startedAt), Stages: []StageRecord{},
+		})
+		if err := r.ports.Store.SaveState(r.state); err != nil {
+			return StageResult{}, "", err
+		}
+		if err := r.emit(startedAt, EventIterationStarted, Field{"loop_id", st.ID}, Field{"iteration", iterations}); err != nil {
+			return StageResult{}, "", err
+		}
+		sc := placement{iteration: iterations}
+
+		itExit := ""
+		var trig *Trigger
+		// control applies a fired break, next_iteration or abort (§5.3).
+		control := func(action, msg string) {
+			switch action {
+			case pipeline.ActionBreak:
+				itExit, loopExit = ExitBreak, ExitBreak
+				result = Result{Status: StatusCompleted, Message: msg}
+			case pipeline.ActionNextIteration:
+				itExit = ExitNextIteration
+			case pipeline.ActionAbort:
+				itExit, loopExit, controlAbort = ExitAbort, ExitAbort, true
+				reason := ReasonAbort
+				result = Result{Status: StatusError, Message: msg, Reason: &reason}
+			}
+		}
+		hookFailed := func() {
+			itExit, loopExit = ExitAbort, ExitAbort
+			reason := ReasonHookFailed
+			msg := ""
+			if trig != nil {
+				msg = trig.Message
+			}
+			result = Result{Status: StatusError, Message: msg, Reason: &reason}
+		}
+
+		end, err := r.runList(ctx, st.Stages, sc)
+		if err != nil {
+			return StageResult{}, "", err
+		}
+		switch end.kind {
+		case endDone:
+			itExit = ExitEnd
+			completedCount++
+			loopCtx["completed_count"] = completedCount
+		case endControl:
+			control(end.action, end.message)
+		case endStop:
+			t := end.trigger
+			trig = &t
+			r.currentIteration().Trigger = trig
+			hook, hookEnd, err := r.runTriggeredHook(ctx, st.OnError, st.OnNeedsHuman, levelLoop, sc, t)
+			if err != nil {
+				return StageResult{}, "", err
+			}
+			switch {
+			case hookEnd.kind == endStop:
+				hookFailed()
+			case hookEnd.kind == endControl: // replaces then
+				control(hookEnd.action, hookEnd.message)
+			case hook != nil && hook.Then == pipeline.ThenNextIteration:
+				itExit = ExitNextIteration
+			default: // then: abort
+				itExit, loopExit = ExitAbort, ExitAbort
+				result = Result{Status: t.Status, Message: t.Message, Reason: t.Reason}
+			}
+		}
+
+		failed, err := r.runFinally(ctx, st.Finally, levelLoop, sc)
+		if err != nil {
+			return StageResult{}, "", err
+		}
+		if failed && !controlAbort {
+			hookFailed()
+		}
+
+		finishedAt := r.ports.Clock.Now()
+		fin := FormatTime(finishedAt)
+		it := r.currentIteration()
+		it.FinishedAt = &fin
+		it.Exit = &itExit
+		if err := r.ports.Store.SaveState(r.state); err != nil {
+			return StageResult{}, "", err
+		}
+		if err := r.emit(finishedAt, EventIterationFinished,
+			Field{"loop_id", st.ID}, Field{"iteration", iterations}, Field{"exit", itExit}); err != nil {
+			return StageResult{}, "", err
+		}
+	}
+
+	r.clearLoopStages()
+	delete(r.context, "loop")
+	result.Output = map[string]any{"iterations": iterations, "completed_count": completedCount, "exit": loopExit}
+	if err := r.emit(r.ports.Clock.Now(), EventLoopFinished,
+		Field{"loop_id", st.ID}, Field{"exit", loopExit},
+		Field{"iterations", iterations}, Field{"completed_count", completedCount}); err != nil {
+		return StageResult{}, "", err
+	}
+	action := ""
+	if controlAbort {
+		action = pipeline.ActionAbort
+	}
+	return StageResult{Result: result}, action, nil
+}
+
+func (r *run) currentIteration() *IterationRecord {
+	its := r.state.Stages[r.loopIdx].Iterations
+	return &its[len(its)-1]
+}
+
+// clearLoopStages removes loop-body and loop-hook results from the context
+// (§4.3).
+func (r *run) clearLoopStages() {
+	for _, id := range r.loopIDs {
+		delete(r.stages, id)
+	}
+	r.loopIDs = nil
+}
+
+func triggerOf(id string, res Result) Trigger {
+	return Trigger{StageID: id, Status: res.Status, Message: res.Message, Output: res.Output,
+		SessionID: res.SessionID, Reason: res.Reason}
+}
+
+// triggerValue is a trigger as expressions see it (§4.1).
+func triggerValue(t Trigger) map[string]any {
+	v := resultValue(Result{Status: t.Status, Message: t.Message, Output: t.Output, SessionID: t.SessionID, Reason: t.Reason})
+	v["stage_id"] = t.StageID
+	return v
 }
 
 func failure(reason, msg string) StageResult {
@@ -223,10 +561,21 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// stageFields are the fields every stage event starts with. Iteration and
-// hook are null for top-level stages.
-func stageFields(id string) []Field {
-	return []Field{{"stage_id", id}, {"iteration", nil}, {"hook", nil}}
+// stageFields are the fields every stage event starts with. Iteration is
+// null outside the loop, hook outside hooks.
+func stageFields(id string, sc placement) []Field {
+	var hook any
+	if sc.hook != "" {
+		hook = sc.hook
+	}
+	return []Field{{"stage_id", id}, {"iteration", iterationValue(sc)}, {"hook", hook}}
+}
+
+func iterationValue(sc placement) any {
+	if sc.iteration == 0 {
+		return nil
+	}
+	return sc.iteration
 }
 
 func (r *run) finish(status string) (Outcome, error) {

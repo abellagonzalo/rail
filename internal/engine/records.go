@@ -39,7 +39,7 @@ type State struct {
 	StartedAt     string         `json:"started_at"`
 	FinishedAt    *string        `json:"finished_at"`
 	Inputs        map[string]any `json:"inputs"`
-	Trigger       any            `json:"trigger"`
+	Trigger       *Trigger       `json:"trigger"` // the pipeline hooks' trigger
 	Stages        []StageRecord  `json:"stages"`
 }
 
@@ -59,7 +59,29 @@ type StageRecord struct {
 	ExitCode   *int    `json:"exit_code"`
 	Attempts   *int    `json:"attempts"`
 	Result     *Result `json:"result"`
-	Iterations any     `json:"iterations"` // loop stages only
+	// Iterations is set for the loop only; nil (null) for every other stage.
+	Iterations []IterationRecord `json:"iterations"`
+}
+
+// IterationRecord is one iteration of the loop in state.json.
+type IterationRecord struct {
+	Iteration  int           `json:"iteration"`
+	StartedAt  string        `json:"started_at"`
+	FinishedAt *string       `json:"finished_at"`
+	Exit       *string       `json:"exit"`
+	Trigger    *Trigger      `json:"trigger"`
+	Stages     []StageRecord `json:"stages"`
+}
+
+// Trigger is the stage result that made a hook run, with its stage id
+// (§4.1): six keys.
+type Trigger struct {
+	StageID   string  `json:"stage_id"`
+	Status    string  `json:"status"`
+	Message   string  `json:"message"`
+	Output    any     `json:"output"`
+	SessionID *string `json:"session_id"`
+	Reason    *string `json:"reason"`
 }
 
 // Result is the five-key stage result (§5.1).
@@ -76,6 +98,10 @@ const (
 	EventRunStarted        = "run_started"
 	EventStageStarted      = "stage_started"
 	EventStageFinished     = "stage_finished"
+	EventIterationStarted  = "iteration_started"
+	EventIterationFinished = "iteration_finished"
+	EventHookTriggered     = "hook_triggered"
+	EventLoopFinished      = "loop_finished"
 	EventInterruptReceived = "interrupt_received"
 	EventRunFinished       = "run_finished"
 )

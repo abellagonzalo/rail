@@ -1,0 +1,36 @@
+version: 1
+name: loop-hook-failure
+stages:
+  - id: process
+    type: loop
+    max_iterations: 5
+    stages:
+      - id: implement
+        type: deterministic
+        envelope: true
+        run: |
+          echo '{"status": "error", "message": "tests fail on main", "output": {}}'
+    on_error:
+      then: next_iteration
+      stages:
+        - id: comment_error
+          type: deterministic
+          run: 'echo "gh: HTTP 502" >&2; exit 1'
+        - id: never
+          type: deterministic
+          run: echo never
+    finally:
+      stages:
+        - id: cleanup
+          type: deterministic
+          run: echo cleanup
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: 'echo "failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"'
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "run ${{ run.status }}: ${{ run.message }}"'

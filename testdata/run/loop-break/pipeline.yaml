@@ -1,0 +1,38 @@
+version: 1
+name: loop-break
+stages:
+  - id: process
+    type: loop
+    max_iterations: 5
+    stages:
+      - id: pick
+        type: deterministic
+        run: |
+          if [ ${{ loop.iteration }} -le 2 ]; then
+            echo '{"found": true, "n": ${{ 10 + loop.iteration }}}'
+          else
+            echo '{"found": false}'
+          fi
+        parse_json: always
+      - id: stop_if_empty
+        type: control
+        if: "!stages.pick.output.found"
+        action: break
+        message: "Queue empty after ${{ loop.completed_count }} items"
+      - id: work
+        type: deterministic
+        run: echo "working on ${{ stages.pick.output.n }}"
+    finally:
+      stages:
+        - id: cleanup
+          type: deterministic
+          if: '"work" in stages'
+          run: echo "cleanup after ${{ stages.work.output }}"
+  - id: report
+    type: deterministic
+    run: 'echo "${{ stages.process.output.exit }}, ${{ stages.process.output.completed_count }} done: ${{ stages.process.message }}"'
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: echo "run ${{ run.status }}"

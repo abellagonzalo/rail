@@ -1,0 +1,39 @@
+version: 1
+name: loop-abort
+stages:
+  - id: process
+    type: loop
+    max_iterations: 5
+    stages:
+      - id: work
+        type: deterministic
+        run: echo "systemic failure" >&2; exit 4
+    on_error:
+      then: next_iteration
+      stages:
+        - id: comment_error
+          type: deterministic
+          run: 'echo "${{ trigger.stage_id }} failed (${{ trigger.reason }}): ${{ trigger.message }}"'
+        - id: stop_on_systemic
+          type: control
+          if: 'trigger.reason == "exit_code"'
+          action: abort
+          message: "Cannot continue: ${{ trigger.stage_id }} failed"
+        - id: never
+          type: deterministic
+          run: echo never
+    finally:
+      stages:
+        - id: cleanup
+          type: deterministic
+          run: echo cleanup
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: echo "on_error ran"
+finally:
+  stages:
+    - id: summary
+      type: deterministic
+      run: 'echo "run ${{ run.status }}: ${{ run.message }}"'

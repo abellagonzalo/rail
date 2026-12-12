@@ -74,9 +74,21 @@ func syntaxError(err error) Error {
 }
 
 type decoder struct {
-	errs Errors
-	ids  map[string]bool
+	errs  Errors
+	ids   map[string]bool
+	loops int // loops seen so far
 }
+
+// where is the place a stage list sits in, for the placement rules of §5.5.
+type where int
+
+const (
+	atTop          where = iota // the top-level stage list
+	inBody                      // the loop body
+	inLoopHook                  // the loop's on_error / on_needs_human
+	inLoopFinally               // the loop's finally
+	inPipelineHook              // any pipeline hook
+)
 
 func pos(n *yaml.Node) Pos { return Pos{n.Line, n.Column} }
 
@@ -121,7 +133,8 @@ func (d *decoder) str(n *yaml.Node, path, key string) (string, bool) {
 }
 
 func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
-	m, ok := d.fields(n, "", "the pipeline", "version", "name", "inputs", "stages")
+	m, ok := d.fields(n, "", "the pipeline", "version", "name", "inputs", "stages",
+		HookOnError, HookOnNeedsHuman, HookFinally)
 	if !ok {
 		return
 	}
@@ -144,11 +157,50 @@ func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
 	}
 	d.ids = map[string]bool{}
 	if v, ok := d.required(m, n, "", "stages"); ok {
-		p.Stages = d.stages(v, "stages")
+		p.Stages = d.stages(v, "stages", atTop)
 	}
+	p.OnError = d.hook(m, HookOnError, "", inPipelineHook, false)
+	p.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, "", inPipelineHook, false)
+	p.Finally = d.hook(m, HookFinally, "", inPipelineHook, false)
 }
 
-func (d *decoder) stages(n *yaml.Node, path string) []Stage {
+// hook decodes the hook named key of m, if present. withThen allows `then`.
+// A hook's `stages` may be empty or absent (§3.2).
+func (d *decoder) hook(m map[string]*yaml.Node, key, parent string, w where, withThen bool) *Hook {
+	n, ok := m[key]
+	if !ok {
+		return nil
+	}
+	path := join(parent, key)
+	h := &Hook{Pos: pos(n), Then: ThenAbort}
+	allowed := []string{"stages"}
+	if withThen {
+		allowed = append(allowed, "then")
+	}
+	hm, ok := d.fields(n, path, "a hook", allowed...)
+	if !ok {
+		return h
+	}
+	if v, ok := hm["then"]; ok {
+		thens := []string{ThenAbort, ThenNextIteration}
+		if v.Kind != yaml.ScalarNode || !contains(thens, v.Value) {
+			d.fail(pos(v), "wrong-type", join(path, "then"), "then must be one of %s", strings.Join(thens, ", "))
+		} else {
+			h.Then = v.Value
+		}
+	}
+	if v, ok := hm["stages"]; ok && v.Tag != "!!null" {
+		if v.Kind != yaml.SequenceNode {
+			d.fail(pos(v), "wrong-type", join(path, "stages"), "stages must be a list")
+		} else {
+			h.Stages = d.stageList(v, join(path, "stages"), w)
+		}
+	}
+	return h
+}
+
+// stages decodes a non-empty stage list.
+func (d *decoder) stages(n *yaml.Node, path string, w where) []Stage {
 	if n.Kind != yaml.SequenceNode {
 		d.fail(pos(n), "wrong-type", path, "stages must be a list")
 		return nil
@@ -156,9 +208,13 @@ func (d *decoder) stages(n *yaml.Node, path string) []Stage {
 	if len(n.Content) == 0 {
 		d.fail(pos(n), "missing-field", path, "stages must not be empty")
 	}
+	return d.stageList(n, path, w)
+}
+
+func (d *decoder) stageList(n *yaml.Node, path string, w where) []Stage {
 	var out []Stage
 	for i, item := range n.Content {
-		if s, ok := d.stage(item, fmt.Sprintf("%s[%d]", path, i)); ok {
+		if s, ok := d.stage(item, fmt.Sprintf("%s[%d]", path, i), w); ok {
 			out = append(out, s)
 		}
 	}
@@ -167,13 +223,46 @@ func (d *decoder) stages(n *yaml.Node, path string) []Stage {
 
 var stageTypes = []string{"deterministic", "agent", "control", "loop"}
 
-func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
+// fieldsByType are the keys each stage type accepts (§3.2).
+var fieldsByType = map[string][]string{
+	TypeDeterministic: {"id", "type", "if", "cwd", "env", "timeout", "run", "parse_json", "envelope", "output_schema"},
+	TypeControl:       {"id", "type", "if", "action", "message"},
+	TypeLoop:          {"id", "type", "if", "max_iterations", "stages", HookOnNeedsHuman, HookOnError, HookFinally},
+}
+
+// allStageFields is every key some stage type accepts, for stages whose
+// type is unknown.
+var allStageFields = func() []string {
+	var all []string
+	for _, t := range stageTypes {
+		for _, f := range fieldsByType[t] {
+			if !contains(all, f) {
+				all = append(all, f)
+			}
+		}
+	}
+	return all
+}()
+
+var actions = []string{ActionBreak, ActionNextIteration, ActionAbort}
+
+func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 	if n.Kind != yaml.MappingNode {
 		d.fail(pos(n), "wrong-type", path, "a stage must be a mapping")
 		return Stage{}, false
 	}
 	s := Stage{Pos: pos(n), Timeout: DefaultTimeout, ParseJSON: ParseJSONAuto}
-	m, _ := d.fields(n, path, "a stage", "id", "type", "if", "run", "cwd", "env", "timeout", "parse_json")
+
+	// The type decides which keys are allowed, so it is read first.
+	allowed := allStageFields
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k, v := n.Content[i], n.Content[i+1]; k.Value == "type" {
+			if f, ok := fieldsByType[v.Value]; ok && v.Kind == yaml.ScalarNode {
+				allowed = f
+			}
+		}
+	}
+	m, _ := d.fields(n, path, "a stage", allowed...)
 
 	if v, ok := d.required(m, n, path, "id"); ok {
 		if id, ok := d.str(v, join(path, "id"), "id"); ok {
@@ -189,7 +278,7 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 			switch {
 			case !contains(stageTypes, t):
 				d.fail(pos(v), "wrong-type", join(path, "type"), "type must be one of %s", strings.Join(stageTypes, ", "))
-			case t != TypeDeterministic:
+			case fieldsByType[t] == nil:
 				d.fail(pos(v), "wrong-type", join(path, "type"), "stage type %q is not supported yet", t)
 			default:
 				s.Type = t
@@ -204,10 +293,20 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 			s.If = v.Value
 		}
 	}
-	if s.Type == TypeDeterministic {
-		if v, ok := d.required(m, n, path, "run"); ok {
-			s.Run, _ = d.str(v, join(path, "run"), "run")
-		}
+	switch s.Type {
+	case TypeDeterministic:
+		d.deterministic(n, m, path, &s)
+	case TypeControl:
+		d.control(n, m, path, w, &s)
+	case TypeLoop:
+		d.loop(n, m, path, w, &s)
+	}
+	return s, true
+}
+
+func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path string, s *Stage) {
+	if v, ok := d.required(m, n, path, "run"); ok {
+		s.Run, _ = d.str(v, join(path, "run"), "run")
 	}
 	if v, ok := m["cwd"]; ok {
 		s.Cwd, _ = d.str(v, join(path, "cwd"), "cwd")
@@ -233,7 +332,90 @@ func (d *decoder) stage(n *yaml.Node, path string) (Stage, bool) {
 			s.ParseJSON = v.Value
 		}
 	}
-	return s, true
+	if v, ok := m["envelope"]; ok {
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!bool" {
+			d.fail(pos(v), "wrong-type", join(path, "envelope"), "envelope must be a boolean")
+		} else {
+			s.Envelope = v.Value == "true"
+		}
+	}
+	if _, ok := m["parse_json"]; ok && s.Envelope {
+		d.fail(pos(n), "envelope-parse-json", path, "envelope: true cannot be combined with parse_json")
+	}
+	if v, ok := m["output_schema"]; ok {
+		s.OutputSchema = d.outputSchema(v, join(path, "output_schema"), s.Envelope)
+	}
+}
+
+// outputSchema decodes an output_schema. Whether it is valid Draft 2020-12
+// is left to validation.
+func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[string]any {
+	if !allowed {
+		d.fail(pos(v), "invalid-output-schema", path, "output_schema is only allowed with envelope: true")
+		return nil
+	}
+	var raw any
+	if err := v.Decode(&raw); err != nil {
+		d.fail(pos(v), "invalid-output-schema", path, "output_schema must be a JSON object: %v", err)
+		return nil
+	}
+	val, err := jsonValue(raw)
+	if err != nil {
+		d.fail(pos(v), "invalid-output-schema", path, "output_schema must be a JSON object: %v", err)
+		return nil
+	}
+	obj, ok := val.(map[string]any)
+	if !ok || obj["type"] != "object" {
+		d.fail(pos(v), "invalid-output-schema", path, "output_schema must have type: object")
+		return nil
+	}
+	return obj
+}
+
+func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w where, s *Stage) {
+	if v, ok := d.required(m, n, path, "action"); ok {
+		apath := join(path, "action")
+		if v.Kind != yaml.ScalarNode || !contains(actions, v.Value) {
+			d.fail(pos(v), "wrong-type", apath, "action must be one of %s", strings.Join(actions, ", "))
+		} else {
+			s.Action = v.Value
+			switch {
+			case w == inLoopFinally:
+				d.fail(pos(v), "control-placement", apath, "control stages are not allowed in a loop's finally")
+			case w == inPipelineHook:
+				d.fail(pos(v), "control-placement", apath, "control stages are not allowed in pipeline hooks")
+			case w == atTop && s.Action != ActionAbort:
+				d.fail(pos(v), "control-placement", apath, "action %q is not allowed at the top level", s.Action)
+			}
+		}
+	}
+	if v, ok := m["message"]; ok {
+		s.Message, _ = d.str(v, join(path, "message"), "message")
+	}
+}
+
+func (d *decoder) loop(n *yaml.Node, m map[string]*yaml.Node, path string, w where, s *Stage) {
+	switch {
+	case w != atTop:
+		d.fail(pos(n), "loop-placement", path, "a loop is only allowed at the top level")
+	case d.loops > 0:
+		d.fail(pos(n), "loop-placement", path, "only one loop is allowed per pipeline")
+	}
+	d.loops++
+	if v, ok := d.required(m, n, path, "max_iterations"); ok {
+		i, err := strconv.Atoi(v.Value)
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!int" || err != nil || i <= 0 {
+			d.fail(pos(v), "invalid-max-iterations", join(path, "max_iterations"), "max_iterations must be a positive integer")
+		} else {
+			s.MaxIterations = i
+		}
+	}
+	if v, ok := d.required(m, n, path, "stages"); ok {
+		s.Stages = d.stages(v, join(path, "stages"), inBody)
+	}
+	s.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, path, inLoopHook, true)
+	s.OnError = d.hook(m, HookOnError, path, inLoopHook, true)
+	s.Finally = d.hook(m, HookFinally, path, inLoopFinally, false)
 }
 
 func (d *decoder) inputs(n *yaml.Node, path string) []Input {

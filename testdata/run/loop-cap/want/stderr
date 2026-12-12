@@ -1,0 +1,12 @@
+run 20261212T143005Z-a1b2c3 started
+stage process started
+[1] stage work started
+[1] stage work completed in 100ms
+[2] stage work started
+[2] stage work completed in 100ms
+stage process completed in 1000ms
+stage cap_reached started
+stage cap_reached completed in 100ms
+stage summary [finally] started
+stage summary [finally] completed in 100ms
+run finished: failed (exit 1) in 1700ms
