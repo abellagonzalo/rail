@@ -1,0 +1,14 @@
+version: 1
+name: input-errors
+inputs:
+  repo:
+    required: true
+  queue_file:
+    required: true
+  limits: {}
+  worktree_root:
+    default: ".rail-worktrees"
+stages:
+  - id: never_run
+    type: deterministic
+    run: echo never

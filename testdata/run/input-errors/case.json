@@ -1,0 +1,6 @@
+{"args": ["run", "pipeline.yaml", "--state-dir", "state",
+  "--input", "repo=org/app",
+  "--input", "limits:={nope",
+  "--input", "repo=org/other",
+  "--input", "stray=1",
+  "--input-file", "extra.json"]}

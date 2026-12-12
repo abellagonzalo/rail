@@ -1,3 +1,3 @@
 rail: run: missing pipeline file
 usage:
-  rail run <pipeline.yaml> [--state-dir <dir>]
+  rail run <pipeline.yaml> [--input key=value | --input key:=<json>]... [--input-file <file.json>] [--state-dir <dir>]

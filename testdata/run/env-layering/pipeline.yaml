@@ -1,0 +1,14 @@
+version: 1
+name: env-layering
+inputs:
+  dir:
+    default: sub
+stages:
+  - id: show
+    type: deterministic
+    cwd: "${{ inputs.dir }}"
+    env:
+      OVERRIDDEN: "from the stage"
+      ADDED: "${{ env.KEPT }} + ${{ inputs.dir }}"
+    parse_json: never
+    run: echo "KEPT=$KEPT OVERRIDDEN=$OVERRIDDEN ADDED=$ADDED cwd=$(basename "$PWD") seen=${{ env.OVERRIDDEN }}"

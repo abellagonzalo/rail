@@ -1,0 +1,13 @@
+version: 1
+name: predicate-error
+stages:
+  - id: first
+    type: deterministic
+    run: "echo '{\"n\": 1}'"
+  - id: broken
+    type: deterministic
+    if: stages.first.output.missing == 1
+    run: echo never
+  - id: never_reached
+    type: deterministic
+    run: echo never

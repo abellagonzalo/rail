@@ -1,0 +1,14 @@
+version: 1
+name: if-skip
+stages:
+  - id: probe
+    type: deterministic
+    run: "echo '{\"found\": false}'"
+  - id: skipped
+    type: deterministic
+    if: stages.probe.output.found
+    run: echo never
+  - id: after
+    type: deterministic
+    if: '"skipped" in stages && stages.skipped.status == "skipped"'
+    run: echo "skipped was ${{ stages.skipped.status }}, output ${{ stages.skipped.output ?? "null" }}"
