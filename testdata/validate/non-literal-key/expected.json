@@ -1,0 +1,37 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 15,
+      "column": 23,
+      "code": "unknown-key",
+      "path": "stages[1].stages[0].run",
+      "message": "stages.a needs a literal key"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 15,
+      "column": 49,
+      "code": "unknown-key",
+      "path": "stages[1].stages[0].run",
+      "message": "run needs a literal key"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 15,
+      "column": 70,
+      "code": "unknown-key",
+      "path": "stages[1].stages[0].run",
+      "message": "loop needs a literal key"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 20,
+      "column": 25,
+      "code": "unknown-key",
+      "path": "stages[1].on_error.stages[0].run",
+      "message": "trigger needs a literal key"
+    }
+  ]
+}
