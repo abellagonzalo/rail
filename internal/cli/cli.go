@@ -28,10 +28,11 @@ type Stdio struct {
 	Err io.Writer
 }
 
-// Exit codes that do not come from a run (§2.1).
+// Exit codes the CLI decides itself, outside engine.Run (§2.1).
 const (
-	exitFailed = 1
-	exitUsage  = 2
+	exitFailed      = 1
+	exitUsage       = 2
+	exitInterrupted = 130
 )
 
 var signalNames = map[os.Signal]string{
@@ -199,7 +200,13 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 	runID := store.RunID(startedAt, seams.random)
 	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
 	if err != nil {
-		return fail(exitFailed, "cannot create run directory: %v", err)
+		code := exitFailed
+		select { // an interrupt before run_started still exits 130 (§5.7)
+		case <-interrupts:
+			code = exitInterrupted
+		default:
+		}
+		return fail(code, "cannot create run directory: %v", err)
 	}
 
 	procs := proc.New(seams.grace)
