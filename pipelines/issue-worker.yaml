@@ -4,7 +4,8 @@
 #
 # Works every open issue labelled ready-for-agent, oldest first, up to 10 per run:
 # a worktree on branch rail/issue-<n>, an implement session, then a PR from the
-# same session, with GitHub auto-merge (squash) turned on. See
+# same session, with GitHub auto-merge (squash) turned on; then the same session
+# proposes follow-up issues for what it left out, filed for triage. See
 # scripts/rail/README.md.
 #
 # Every templated value reaches the shell through `env`, never pasted into
@@ -120,29 +121,70 @@ stages:
         run: ./scripts/rail/auto-merge "$REPO" "$PR_URL"
         parse_json: always
 
+      - id: find_followups
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 10m
+        resume_session: "${{ stages.implement.session_id }}"
+        prompt: |
+          The pull request is open. Before this session ends, list what you noticed while working issue #${{ stages.pick_issue.output.number }} but deliberately left out of the PR, so it can be filed as new issues for triage.
+
+          What counts: concrete findings that are out of the issue's scope and not fixed in the PR, such as code-review findings you did not fix, bugs or smells outside the issue's scope, missing tests or docs elsewhere, and doubts about decisions you made alone. Anything fixed in the PR does not count, and neither do vague "could be nicer" remarks. Finding nothing is a normal result: reply with an empty list.
+
+          Before proposing an item, search the open issues of ${{ inputs.repo }} (read-only, e.g. `gh api 'search/issues?q=repo:${{ inputs.repo }}+is:issue+is:open+<keywords>'`) and leave out anything already tracked. Do not create, edit or comment on any issue yourself. Propose at most 3.
+
+          Each item has a short title and a body that stands on its own for someone who has not seen this session: what you saw, where (file and line), and why it matters.
+
+          Reply "completed" with output set to {"followups": [{"title": "...", "body": "..."}]}.
+
+      - id: file_followups
+        type: deterministic
+        env:
+          REPO: "${{ inputs.repo }}"
+          N: "${{ stages.pick_issue.output.number }}"
+          PR_URL: "${{ stages.open_pr.output.pr_url }}"
+          FOLLOWUPS: "${{ stages.find_followups.output.followups }}"
+        run: ./scripts/rail/file-followups "$REPO" "$N" "$PR_URL" "$FOLLOWUPS"
+
     on_needs_human:
       then: next_iteration
       stages:
         - id: comment_needs_human
           type: deterministic
-          if: '"pick_issue" in stages'
+          if: '"pick_issue" in stages && trigger.stage_id != "find_followups"'
           env:
             REPO: "${{ inputs.repo }}"
             N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
           run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" needs-info
+        - id: comment_followups_needs_human
+          type: deterministic
+          if: '"pick_issue" in stages && trigger.stage_id == "find_followups"'
+          env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
+            TEXT: "rail couldn't file follow-ups: ${{ trigger.message }}"
+          run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT"
 
     on_error:
       then: next_iteration
       stages:
         - id: comment_error
           type: deterministic
-          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
           env:
             REPO: "${{ inputs.repo }}"
             N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
           run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" needs-triage
+        - id: comment_followups_error
+          type: deterministic
+          if: '"pick_issue" in stages && trigger.stage_id in ["find_followups", "file_followups"]'
+          env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
+            TEXT: "rail couldn't file follow-ups: ${{ trigger.message }}"
+          run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT"
         - id: stop_on_systemic
           type: control
           if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
