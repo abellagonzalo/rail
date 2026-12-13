@@ -9,3 +9,7 @@ stages:
     type: deterministic
     if: [1]
     run: echo
+  - id: c
+    type: deterministic
+    if: {a: 1}
+    run: echo

@@ -16,6 +16,14 @@
       "code": "wrong-type",
       "path": "stages[1].if",
       "message": "if must be a string or boolean"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 14,
+      "column": 9,
+      "code": "wrong-type",
+      "path": "stages[2].if",
+      "message": "if must be a string or boolean"
     }
   ]
 }
