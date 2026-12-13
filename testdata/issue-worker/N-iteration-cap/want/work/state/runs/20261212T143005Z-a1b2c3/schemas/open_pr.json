@@ -1,55 +1,25 @@
 {
-  "anyOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "message": {
-          "type": "string"
-        },
-        "output": {
-          "properties": {
-            "pr_url": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "pr_url"
-          ],
-          "type": "object"
-        },
-        "status": {
-          "const": "completed"
-        }
-      },
-      "required": [
-        "status",
-        "message",
-        "output"
-      ],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "type": "string"
+    },
+    "output": {
       "type": "object"
     },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "message": {
-          "type": "string"
-        },
-        "output": {
-          "type": "object"
-        },
-        "status": {
-          "enum": [
-            "needs-human",
-            "error"
-          ]
-        }
-      },
-      "required": [
-        "status",
-        "message",
-        "output"
+    "status": {
+      "enum": [
+        "completed",
+        "needs-human",
+        "error"
       ],
-      "type": "object"
+      "type": "string"
     }
-  ]
+  },
+  "required": [
+    "status",
+    "message",
+    "output"
+  ],
+  "type": "object"
 }

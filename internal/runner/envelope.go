@@ -30,13 +30,21 @@ func isUnfinished(status any) bool { return status == unfinished[0] || status ==
 // and a `needs-human` or `error` envelope whose `output` is any object.
 func MergedSchema(outputSchema map[string]any) map[string]any {
 	if outputSchema == nil {
-		return envelopeSchema(map[string]any{"type": "string", "enum": []any{"completed", "needs-human", "error"}},
-			map[string]any{"type": "object"})
+		return BaseSchema()
 	}
 	return map[string]any{"anyOf": []any{
 		envelopeSchema(map[string]any{"const": "completed"}, outputSchema),
 		envelopeSchema(map[string]any{"enum": unfinished}, map[string]any{"type": "object"}),
 	}}
+}
+
+// BaseSchema is the base envelope schema (§6.2): any status, `output` any
+// object. It is the schema rail gives the agent CLI ({{schema}},
+// {{schema_file}}), since agent CLIs such as Claude Code reject a root
+// anyOf; rail alone enforces output_schema (ADR 0004).
+func BaseSchema() map[string]any {
+	return envelopeSchema(map[string]any{"type": "string", "enum": []any{"completed", "needs-human", "error"}},
+		map[string]any{"type": "object"})
 }
 
 func envelopeSchema(status, output any) map[string]any {
@@ -60,7 +68,7 @@ func envelopeSchema(status, output any) map[string]any {
 // "<instance path>: <message>", in instance-path order; it is empty when v
 // is a valid envelope. err is set only when a schema does not compile.
 func CheckEnvelope(v any, outputSchema map[string]any) (env Envelope, problems []string, err error) {
-	if problems, err = validate(MergedSchema(nil), v, ""); err != nil {
+	if problems, err = validate(BaseSchema(), v, ""); err != nil {
 		return env, nil, err
 	}
 	m, _ := v.(map[string]any)
