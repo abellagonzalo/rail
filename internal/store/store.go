@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,8 +79,13 @@ func (s *Store) Dir() string { return s.dir }
 // Close closes the event log.
 func (s *Store) Close() error { return s.events.Close() }
 
-// SaveState writes state.json atomically: a temp file, then a rename.
+// SaveState writes state.json atomically: a temp file, then a rename. An
+// error is its bare cause, without a path (§5.8).
 func (s *Store) SaveState(st engine.State) error {
+	return bareCause(s.saveState(st))
+}
+
+func (s *Store) saveState(st engine.State) error {
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
@@ -103,13 +109,27 @@ func (s *Store) SaveState(st engine.State) error {
 	return os.Rename(tmp.Name(), filepath.Join(s.dir, stateFileName))
 }
 
-// AppendEvent appends one line to events.jsonl.
+// AppendEvent appends one line to events.jsonl. An error is its bare cause.
 func (s *Store) AppendEvent(e engine.Event) error {
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
 	_, err = s.events.Write(append(b, '\n'))
+	return bareCause(err)
+}
+
+// bareCause drops the path from a file error: the engine reports a store
+// error as "store error: <cause>", and the path is rail's own detail.
+func bareCause(err error) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Err
+	}
 	return err
 }
 

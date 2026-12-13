@@ -3,25 +3,48 @@ package cli
 import (
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 )
 
 // reporter is an engine.Store that also writes the §2.3 stderr line for
-// each event it stores.
+// each event, whether or not the store accepted it, and the first store
+// error as "rail: cannot write <file>: <cause>" (§5.8).
 type reporter struct {
 	engine.Store
 	w io.Writer
+
+	mu     sync.Mutex // events and states are written from two goroutines
+	failed bool
 }
 
-func (r reporter) AppendEvent(e engine.Event) error {
-	if err := r.Store.AppendEvent(e); err != nil {
-		return err
-	}
+func (r *reporter) SaveState(st engine.State) error {
+	err := r.Store.SaveState(st)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.storeError("state.json", err)
+	return err
+}
+
+func (r *reporter) AppendEvent(e engine.Event) error {
+	err := r.Store.AppendEvent(e)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.storeError("events.jsonl", err)
 	if line, ok := eventLine(e); ok {
 		fmt.Fprintln(r.w, line)
 	}
-	return nil
+	return err
+}
+
+// storeError prints the first store error; later ones print nothing.
+func (r *reporter) storeError(file string, err error) {
+	if err == nil || r.failed {
+		return
+	}
+	r.failed = true
+	fmt.Fprintf(r.w, "rail: cannot write %s: %v\n", file, err)
 }
 
 // eventLine renders an event as its §2.3 stderr line, if it has one.

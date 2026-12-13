@@ -1,0 +1,7 @@
+run 20261212T143005Z-a1b2c3 started
+stage wipe started
+rail: cannot write state.json: no such file or directory
+stage wipe completed in 100ms
+stage cleanup [finally] started
+stage cleanup [finally] completed in 100ms
+run finished: failed (exit 1) in 600ms

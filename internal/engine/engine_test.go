@@ -121,10 +121,7 @@ func run(t *testing.T, stages []pipeline.Stage, results map[string]engine.StageR
 		WorkDir:      "/work",
 		Env:          []string{"HOME=/home/u", "SHARED=rail"},
 	}
-	out, err := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, Store: h.store, Clock: clock})
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, Store: h.store, Clock: clock})
 	return out, h
 }
 

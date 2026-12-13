@@ -1,0 +1,19 @@
+version: 1
+name: store-error
+stages:
+  - id: wipe
+    type: deterministic
+    run: rm -rf state
+  - id: never
+    type: deterministic
+    run: touch never-ran
+on_error:
+  stages:
+    - id: notify
+      type: deterministic
+      run: touch on-error-ran
+finally:
+  stages:
+    - id: cleanup
+      type: deterministic
+      run: 'echo "${{ run.status }}: ${{ run.message }}" > cleanup.txt'

@@ -205,7 +205,7 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 	defer st.Close()
 
 	procs := proc.New(seams.grace)
-	out, err := engine.Run(context.Background(), engine.Config{
+	out := engine.Run(context.Background(), engine.Config{
 		Pipeline:     p,
 		PipelineFile: pipelineFile,
 		RunID:        runID,
@@ -216,13 +216,10 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		Inputs:       inputs,
 	}, engine.Ports{
 		Runner:     stageRunners{shell: shell.New(procs), agent: agent.New(procs)},
-		Store:      reporter{Store: st, w: stdio.Err},
+		Store:      &reporter{Store: st, w: stdio.Err},
 		Clock:      seams.clock,
 		Interrupts: interrupts,
 	})
-	if err != nil {
-		return fail(exitFailed, "%v", err)
-	}
 	return out.ExitCode
 }
 
