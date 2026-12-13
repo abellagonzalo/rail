@@ -92,7 +92,7 @@ func TestSpawnKeepsStartErrorWhenCwdIsFine(t *testing.T) {
 	for _, cwd := range []string{"", t.TempDir()} {
 		c := runner.Command{Args: []string{"/does/not/exist/cmd"}, Cwd: cwd, Env: pathEnv()}
 		_, err := proc.New(time.Second).Spawn(context.Background(), c)
-		if err == nil || !strings.Contains(err.Error(), "fork/exec /does/not/exist/cmd") {
+		if want := "fork/exec /does/not/exist/cmd: no such file or directory"; err == nil || err.Error() != want {
 			t.Errorf("cwd %q: err = %v, want the exec error unchanged", cwd, err)
 		}
 	}

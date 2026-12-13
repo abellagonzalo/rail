@@ -116,8 +116,9 @@ wait:
 
 // checkCwd reports a cwd the subprocess cannot start in, naming it: the
 // directory must exist, be a directory and be searchable. Spawn calls it
-// after Start fails, because with Setpgid a failed chdir in the child
-// surfaces as the exec of the command failing (fork/exec <sh>: ...).
+// after Start fails: setting SysProcAttr skips os.StartProcess's own cwd
+// stat, so a failed chdir in the child surfaces as the exec of the command
+// failing (fork/exec <sh>: ...).
 func checkCwd(dir string) error {
 	if dir == "" {
 		return nil
