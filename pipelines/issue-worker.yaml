@@ -8,8 +8,9 @@
 # already done, superseded, blocked, already in flight), then an implement
 # session resumed from it, then a PR from the same session, with GitHub auto-merge (squash) turned on; then the same session
 # proposes follow-up issues for what it left out, filed for triage. At the
-# end of every run, the local main branch is fast-forwarded to origin/main. See
-# scripts/rail/README.md.
+# end of every run, the local main branch is fast-forwarded to origin/main, and
+# one line naming each issue handled and its outcome is appended to
+# .rail/notifications.log. See scripts/rail/README.md.
 #
 # Every templated value reaches the shell through `env`, never pasted into
 # `run` (issue #44).
@@ -26,6 +27,8 @@ inputs:
     default: ".rail/queue.json"
   worktree_root:
     default: ".rail-worktrees"
+  outcomes_file:
+    default: ".rail/outcomes.log"
 
 agents:
   claude:
@@ -47,7 +50,8 @@ stages:
       LABEL: "${{ inputs.label }}"
       QUEUE: "${{ inputs.queue_file }}"
       ROOT: "${{ inputs.worktree_root }}"
-    run: mkdir -p "$ROOT" && ./scripts/rail/build-queue "$REPO" "$LABEL" "$QUEUE"
+      OUTCOMES: "${{ inputs.outcomes_file }}"
+    run: mkdir -p "$(dirname "$OUTCOMES")" && true >"$OUTCOMES" && mkdir -p "$ROOT" && ./scripts/rail/build-queue "$REPO" "$LABEL" "$QUEUE"
 
   - id: process_queue
     type: loop
@@ -143,6 +147,13 @@ stages:
             pr_url: { type: string }
           required: [pr_url]
 
+      - id: record_pr_opened
+        type: deterministic
+        env:
+          OUTCOMES: "${{ inputs.outcomes_file }}"
+          OUTCOME: "#${{ stages.pick_issue.output.number }} → ${{ stages.open_pr.output.pr_url }}"
+        run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
+
       - id: mark_in_review
         type: deterministic
         env:
@@ -199,6 +210,13 @@ stages:
     on_needs_human:
       then: next_iteration
       stages:
+        - id: record_needs_human
+          type: deterministic
+          if: '"pick_issue" in stages && trigger.stage_id != "find_followups"'
+          env:
+            OUTCOMES: "${{ inputs.outcomes_file }}"
+            OUTCOME: "#${{ stages.pick_issue.output.number }} needs-info"
+          run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
         - id: comment_needs_human
           type: deterministic
           if: '"pick_issue" in stages && trigger.stage_id != "find_followups"'
@@ -219,6 +237,13 @@ stages:
     on_error:
       then: next_iteration
       stages:
+        - id: record_error
+          type: deterministic
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
+          env:
+            OUTCOMES: "${{ inputs.outcomes_file }}"
+            OUTCOME: "#${{ stages.pick_issue.output.number }} error (${{ trigger.stage_id }}: ${{ trigger.reason }})"
+          run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
         - id: comment_error
           type: deterministic
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
@@ -277,5 +302,8 @@ finally:
     - id: summary
       type: deterministic
       env:
-        TEXT: "issue-worker ${{ run.status }}: ${{ run.message }}"
-      run: ./scripts/rail/notify "$TEXT"
+        OUTCOMES: "${{ inputs.outcomes_file }}"
+        STATUS: "${{ run.status }}"
+        MESSAGE: "${{ run.message }}"
+        LABEL: "${{ inputs.label }}"
+      run: ./scripts/rail/notify "$(./scripts/rail/summarize-outcomes "$OUTCOMES" "$STATUS" "$MESSAGE" "$LABEL")"
