@@ -66,8 +66,8 @@ func TestSpawnFailsToStartWhenCwdIsAFile(t *testing.T) {
 	c := sh("true")
 	c.Cwd = file
 	_, err := proc.New(time.Second).Spawn(context.Background(), c)
-	if err == nil || err.Error() != "cwd "+file+": not a directory" {
-		t.Errorf("err = %v", err)
+	if want := "cwd " + file + ": not a directory"; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }
 

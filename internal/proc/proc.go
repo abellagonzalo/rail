@@ -111,9 +111,6 @@ wait:
 	return res, nil
 }
 
-// supervise waits for the leader to exit, running the stop sequence when
-// ctx ends or force closes, and returns the steps it took. A leader that
-// has already exited is never signalled (§7.2).
 // checkCwd reports a cwd the subprocess cannot start in, naming it: a failed
 // chdir would otherwise surface as the exec of the command failing.
 func checkCwd(dir string) error {
@@ -134,6 +131,9 @@ func checkCwd(dir string) error {
 	return nil
 }
 
+// supervise waits for the leader to exit, running the stop sequence when
+// ctx ends or force closes, and returns the steps it took. A leader that
+// has already exited is never signalled (§7.2).
 func (p Proc) supervise(ctx context.Context, force <-chan struct{}, pid int, exited <-chan struct{}) []runner.Stop {
 	var stops []runner.Stop
 	// signal sends sig to the group unless the leader has exited, and
