@@ -40,6 +40,9 @@ type Ports struct {
 type Outcome struct {
 	Status   string
 	ExitCode int
+	// NotStarted is set when an interrupt was received before run_started
+	// (§5.7): the engine wrote no state, emitted no event and ran nothing.
+	NotStarted bool
 }
 
 var exitCodes = map[string]int{
@@ -116,9 +119,15 @@ const (
 
 // Run executes the pipeline: its top-level stages, then its hooks (§5).
 //
+// An interrupt already received when Run is called ends it before its
+// first state write, with Outcome.NotStarted set (§5.7).
+//
 // A store error does not end Run early: it stops the work, lets the
 // finally hooks run and fails the run (§5.8).
 func Run(ctx context.Context, cfg Config, ports Ports) Outcome {
+	if interruptPending(ports.Interrupts) {
+		return Outcome{Status: RunInterrupted, ExitCode: exitCodes[RunInterrupted], NotStarted: true}
+	}
 	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}, force: make(chan struct{})}
 	r.interruptCtx, r.cancelInterrupt = context.WithCancel(context.Background())
 	defer r.cancelInterrupt()

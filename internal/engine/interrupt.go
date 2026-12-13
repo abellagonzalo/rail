@@ -4,6 +4,19 @@ import "sync"
 
 // Interrupts (§5.7, ADR 0003).
 
+// interruptPending reports whether an interrupt was received before the
+// run starts. This is the one decision point of §5.7: an interrupt
+// received before it means no run_started, one after it is handled by
+// watchInterrupts.
+func interruptPending(interrupts <-chan string) bool {
+	select {
+	case _, ok := <-interrupts:
+		return ok
+	default: // also a nil channel
+		return false
+	}
+}
+
 // watchInterrupts receives interrupts until the returned function is
 // called (§5.7): each emits interrupt_received; the first cancels
 // r.interruptCtx, the second closes r.force.

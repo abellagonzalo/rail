@@ -79,6 +79,16 @@ func (s *Store) Dir() string { return s.dir }
 // Close closes the event log.
 func (s *Store) Close() error { return s.events.Close() }
 
+// Remove closes the event log and deletes the run directory, for a run
+// that did not start (§5.7). The state dir and runs/ are kept.
+func (s *Store) Remove() error {
+	closeErr := s.Close()
+	if err := os.RemoveAll(s.dir); err != nil {
+		return err
+	}
+	return closeErr
+}
+
 // SaveState writes state.json atomically: a temp file, then a rename. An
 // error is its bare cause, without a path (§5.8).
 func (s *Store) SaveState(st engine.State) error {

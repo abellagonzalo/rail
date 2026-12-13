@@ -158,3 +158,25 @@ func TestWriteErrorsAreTheBareCause(t *testing.T) {
 		t.Errorf("AppendEvent = %v, want the cause without a path", err)
 	}
 }
+
+func TestRemoveDeletesOnlyTheRunDir(t *testing.T) {
+	stateDir := t.TempDir()
+	other, err := store.Create(stateDir, "other", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	s, err := store.Create(stateDir, "id", []byte("version: 1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(listTree(t, stateDir), "\n")
+	want := strings.Join([]string{"./", "runs/", "runs/other/", "runs/other/events.jsonl", "runs/other/logs/",
+		"runs/other/pipeline.yaml"}, "\n")
+	if got != want {
+		t.Errorf("state dir:\n%s\nwant:\n%s", got, want)
+	}
+}
