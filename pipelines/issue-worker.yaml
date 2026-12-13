@@ -3,8 +3,10 @@
 # helpers in scripts/rail/ and the Claude Code profile of Appendix B.
 #
 # Works every open issue labelled ready-for-agent, oldest first, up to 10 per run:
-# a worktree on branch rail/issue-<n>, an implement session, then a PR from the
-# same session, with GitHub auto-merge (squash) turned on; then the same session
+# a worktree on branch rail/issue-<n>, a check_issue session that reads the
+# issue and stops it for a human if it is not ready (open questions, stale,
+# already done, superseded, blocked, already in flight), then an implement
+# session resumed from it, then a PR from the same session, with GitHub auto-merge (squash) turned on; then the same session
 # proposes follow-up issues for what it left out, filed for triage. See
 # scripts/rail/README.md.
 #
@@ -75,21 +77,45 @@ stages:
         run: ./scripts/rail/create-worktree "$ROOT" "$N"
         parse_json: always
 
+      - id: check_issue
+        type: agent
+        cwd: "${{ stages.create_worktree.output.path }}"
+        timeout: 10m
+        prompt: |
+          Check that issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }} ("${{ stages.pick_issue.output.title }}") is ready to implement. You will implement it next, in this same session.
+
+          Your working directory is a fresh git worktree on branch rail/issue-${{ stages.pick_issue.output.number }}, cut from origin/main.
+          Read the issue and its comments with `gh api repos/${{ inputs.repo }}/issues/${{ stages.pick_issue.output.number }}` and `.../comments`. Read CLAUDE.md and the docs it points to (GLOSSARY.md, docs/adr/, docs/spec/v1.md), and the code the issue is about.
+          This check is read-only: do not edit files, commit, or create, edit or comment on anything on GitHub.
+
+          The issue is not ready if any of these holds:
+          1. Open questions: it leaves a choice only the maintainer can make (unresolved options, "TBD", a comment thread ending in an unanswered question).
+          2. Stale: it names files, symbols, ADRs or spec sections that no longer exist on main, or that changed so the request no longer makes sense.
+          3. Already done: main already does what it asks.
+          4. Superseded or duplicate: another issue or a merged pull request covers it, or a later comment changes its scope.
+          5. Blocked: it says it is blocked by an issue that is still open.
+          6. Already in flight: an open pull request or a remote branch rail/issue-${{ stages.pick_issue.output.number }} already exists for it (`gh api 'repos/${{ inputs.repo }}/pulls?state=open&head=<owner>:rail/issue-${{ stages.pick_issue.output.number }}'`, `git ls-remote origin rail/issue-${{ stages.pick_issue.output.number }}`).
+          Age alone does not make an issue stale. Do not stop on choices you can reasonably make yourself while implementing.
+
+          Reply "completed" with output set to {"summary": "<one or two sentences on what you checked>"} if it is ready.
+          Reply "needs-human" with "message" naming the check that failed and why (e.g. "already done: #57 added this to GLOSSARY.md") if it is not.
+          Reply "error" with the reason in "message" if you cannot run the check.
+
       - id: implement
         type: agent
         cwd: "${{ stages.create_worktree.output.path }}"
         timeout: 45m
+        resume_session: "${{ stages.check_issue.session_id }}"
         prompt: |
           /mattpocock-skills:implement issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }}: ${{ stages.pick_issue.output.title }}
 
-          Your working directory is a fresh git worktree on branch rail/issue-${{ stages.pick_issue.output.number }}, cut from origin/main.
-          Read the issue and its comments with `gh api repos/${{ inputs.repo }}/issues/${{ stages.pick_issue.output.number }}` and `.../comments`. Follow CLAUDE.md and the docs it points to (GLOSSARY.md, docs/adr/, docs/spec/v1.md).
-          No one is watching this session: do not stop to ask or agree on anything; choose the seams yourself, and use the needs-human reply below only for a decision only the maintainer can make.
+          You have already read the issue, its comments and the docs in this session, and checked that it is ready. You may now edit and commit in this worktree. Follow CLAUDE.md and the docs it points to.
+          No one is watching this session: do not stop to ask or agree on anything; choose the seams yourself, and use the needs-human reply below only for a decision only the maintainer can make that came up during the work.
           For the review step, use the `mattpocock-skills:code-review` skill against origin/main.
           Before committing, make sure `go vet ./...` and `go test ./...` pass and `gofmt -l .` prints nothing. Do not push and do not open a pull request.
 
           Reply "completed" with output set to {"summary": "<what changed, in a few sentences>"}.
-          Reply "needs-human" with the question in "message" if the issue is ambiguous or needs a decision only the maintainer can make.
+          Reply "needs-human" with the question in "message" if the work hits a decision only the maintainer can make.
           Reply "error" with the reason in "message" if you cannot make it work.
 
       - id: open_pr

@@ -9,8 +9,13 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
 1. `setup` writes every open issue labelled `ready-for-agent` (oldest first) to
    `.rail/queue.json`.
 2. For each issue, up to 10 per run: a git worktree at `.rail-worktrees/issue-<n>`
-   on a fresh branch `rail/issue-<n>` from `origin/main`; an `implement` agent
-   session that commits there; an `open_pr` session, resumed from it, that pushes
+   on a fresh branch `rail/issue-<n>` from `origin/main`; a read-only
+   `check_issue` agent session that reads the issue, its comments and the docs
+   and replies needs-human (step 3) if the issue is not ready: open questions
+   only the maintainer can answer, stale against main, already done,
+   superseded or duplicate, blocked by an open issue, or already in flight (an
+   open PR or remote branch); an `implement` session, resumed from it, that
+   commits there; an `open_pr` session, resumed from it, that pushes
    and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of
    the `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
    worktree is always removed; the branch stays until the PR merges.
