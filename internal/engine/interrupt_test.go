@@ -111,19 +111,15 @@ func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcom
 	}
 	done := make(chan struct{})
 	var out engine.Outcome
-	var err error
 	go func() {
 		defer close(done)
-		out, err = engine.Run(context.Background(), cfg,
+		out = engine.Run(context.Background(), cfg,
 			engine.Ports{Runner: r, Store: h.store, Clock: clock, Interrupts: r.sigs})
 	}()
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("Run did not return")
-	}
-	if err != nil {
-		t.Fatalf("Run: %v", err)
 	}
 	return out, h
 }

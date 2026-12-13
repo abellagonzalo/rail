@@ -137,3 +137,24 @@ func TestCreateRefusesAnExistingRunDir(t *testing.T) {
 		t.Error("second Create with the same run id succeeded")
 	}
 }
+
+func TestWriteErrorsAreTheBareCause(t *testing.T) {
+	stateDir := t.TempDir()
+	s, err := store.Create(stateDir, "r", []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := os.RemoveAll(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	err = s.SaveState(engine.State{})
+	if err == nil || err.Error() != "no such file or directory" {
+		t.Errorf("SaveState = %v, want the cause without a path", err)
+	}
+	s.Close()
+	err = s.AppendEvent(engine.Event{Type: "run_started"})
+	if err == nil || strings.Contains(err.Error(), stateDir) {
+		t.Errorf("AppendEvent = %v, want the cause without a path", err)
+	}
+}

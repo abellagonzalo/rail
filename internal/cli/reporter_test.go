@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/abellagonzalo/rail/internal/engine"
@@ -37,5 +39,30 @@ func TestEventLines(t *testing.T) {
 	}
 	if _, ok := eventLine(engine.Event{Type: "iteration_started"}); ok {
 		t.Error("iteration_started must produce no line")
+	}
+}
+
+// brokenStore fails every write.
+type brokenStore struct{ engine.Store }
+
+func (brokenStore) SaveState(engine.State) error   { return errors.New("permission denied") }
+func (brokenStore) AppendEvent(engine.Event) error { return errors.New("no space left on device") }
+
+func TestReporterPrintsLinesWhenTheStoreFailsAndTheErrorOnce(t *testing.T) {
+	var buf bytes.Buffer
+	r := &reporter{Store: brokenStore{}, w: &buf}
+	if err := r.AppendEvent(engine.Event{Type: "run_started", Fields: []engine.Field{{Key: "run_id", Value: "x"}}}); err == nil {
+		t.Error("AppendEvent hid the store error")
+	}
+	if err := r.SaveState(engine.State{}); err == nil {
+		t.Error("SaveState hid the store error")
+	}
+	r.AppendEvent(engine.Event{Type: "run_finished", Fields: []engine.Field{{Key: "status", Value: "failed"},
+		{Key: "exit_code", Value: 1}, {Key: "duration_ms", Value: int64(5)}}})
+	want := "rail: cannot write events.jsonl: no space left on device\n" +
+		"run x started\n" +
+		"run finished: failed (exit 1) in 5ms\n"
+	if buf.String() != want {
+		t.Errorf("stderr:\n%s\nwant:\n%s", buf.String(), want)
 	}
 }

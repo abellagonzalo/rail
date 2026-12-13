@@ -80,6 +80,7 @@ const (
 	ReasonHookFailed    = "hook_failed"
 	ReasonAbort         = "abort"
 	ReasonInterrupted   = "interrupted"
+	ReasonStoreError    = "store_error"
 )
 
 // StageResult is what a runner returns: the five-key stage result (§5.1)

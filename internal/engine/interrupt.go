@@ -22,10 +22,8 @@ func (r *run) watchInterrupts() (stop func()) {
 				r.mu.Lock()
 				r.signals = append(r.signals, sig)
 				n := len(r.signals)
-				if err := r.emitLocked(r.ports.Clock.Now(), EventInterruptReceived,
-					Field{"signal", sig}, Field{"count", n}); err != nil && r.watchErr == nil {
-					r.watchErr = err
-				}
+				r.emitLocked(r.ports.Clock.Now(), EventInterruptReceived,
+					Field{"signal", sig}, Field{"count", n})
 				switch n {
 				case 1:
 					r.cancelInterrupt()
