@@ -174,7 +174,7 @@ stages:
 6:5 unknown-field inputs.a.colour: unknown field "colour"
 7:6 wrong-type inputs.b: an input must be a mapping
 9:14 wrong-type inputs.c.default: default must be a JSON value: object keys must be strings
-13:9 wrong-type stages[0].if: if must be a string`
+13:9 wrong-type stages[0].if: if must be a string or boolean`
 	if got := render(errs); got != want {
 		t.Errorf("errors:\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}

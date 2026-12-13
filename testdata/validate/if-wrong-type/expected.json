@@ -7,7 +7,7 @@
       "column": 9,
       "code": "wrong-type",
       "path": "stages[0].if",
-      "message": "if must be a string"
+      "message": "if must be a string or boolean"
     },
     {
       "file": "pipeline.yaml",
@@ -15,7 +15,7 @@
       "column": 9,
       "code": "wrong-type",
       "path": "stages[1].if",
-      "message": "if must be a string"
+      "message": "if must be a string or boolean"
     }
   ]
 }

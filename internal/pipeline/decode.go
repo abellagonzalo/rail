@@ -342,7 +342,7 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 	if v, ok := m["if"]; ok {
 		// A YAML boolean is the expression of the same text (§4.5).
 		if v.Kind != yaml.ScalarNode || (v.Tag != "!!str" && v.Tag != "!!bool") {
-			d.fail(pos(v), "wrong-type", join(path, "if"), "if must be a string")
+			d.fail(pos(v), "wrong-type", join(path, "if"), "if must be a string or boolean")
 			// There is no expression: drop its location so validate
 			// does not also compile the empty s.If as expr-syntax.
 			delete(s.Fields, "if")
