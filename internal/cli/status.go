@@ -146,8 +146,8 @@ func writeStatus(w io.Writer, st engine.State) {
 	}
 }
 
-// stageLine is `stage <id>[ [<hook>]] <status>[ (<reason>)][ exit=<exit>]`;
-// a stage with no result yet is `running`.
+// stageLine is `stage <id>[ [<hook>]] <status>[ exit=<exit>][ (<reason>)]`,
+// so the reason is always last; a stage with no result yet is `running`.
 func stageLine(s engine.StageRecord) string {
 	line := "stage " + s.ID
 	if s.Hook != nil {
@@ -157,15 +157,15 @@ func stageLine(s engine.StageRecord) string {
 		return line + " running"
 	}
 	line += " " + s.Result.Status
-	if s.Result.Reason != nil {
-		line += " (" + *s.Result.Reason + ")"
-	}
 	if s.Iterations != nil {
 		if out, ok := s.Result.Output.(map[string]any); ok {
 			if exit, ok := out["exit"].(string); ok {
 				line += " exit=" + exit
 			}
 		}
+	}
+	if s.Result.Reason != nil {
+		line += " (" + *s.Result.Reason + ")"
 	}
 	return line
 }
