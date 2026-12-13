@@ -3,6 +3,9 @@
 // Every subprocess runs in its own process group, and every signal proc
 // sends goes to the whole group (§7.1). Stopping a process is the stop
 // sequence of §7.2: SIGTERM, a grace period, then SIGKILL.
+//
+// proc owns the wording of a start failure caused by the cwd,
+// "cwd <dir>: <errno text>" (§5.1); the runners prefix it with "cannot start: ".
 package proc
 
 import (
