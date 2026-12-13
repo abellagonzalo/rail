@@ -35,11 +35,11 @@ func (p *fakeProcess) Spawn(ctx context.Context, cmd runner.Command) (runner.Pro
 	return p.result, p.err
 }
 
-type memLogs map[string]string
+type memFiles map[string]string
 
-func (l memLogs) WriteSchema(data []byte) (string, error) { return "", nil }
+func (l memFiles) WriteSchema(data []byte) (string, error) { return "", nil }
 
-func (l memLogs) Write(attempt int, stream string, data []byte) error {
+func (l memFiles) WriteLog(attempt int, stream string, data []byte) error {
 	l[strings.Join([]string{itoa(attempt), stream}, ".")] = string(data)
 	return nil
 }
@@ -50,14 +50,14 @@ func exited(code int, stdout, stderr string) runner.ProcResult {
 	return runner.ProcResult{Stdout: []byte(stdout), Stderr: []byte(stderr), ExitCode: &code}
 }
 
-func request(parseJSON string, logs engine.Logs) engine.Request {
+func request(parseJSON string, files engine.StageFiles) engine.Request {
 	return engine.Request{StageID: "s", Run: "echo hi", Cwd: "/work", Env: []string{"A=1"},
-		Timeout: time.Minute, ParseJSON: parseJSON, Logs: logs}
+		Timeout: time.Minute, ParseJSON: parseJSON, Files: files}
 }
 
-func runWith(t *testing.T, p *fakeProcess, parseJSON string) (engine.StageResult, memLogs) {
+func runWith(t *testing.T, p *fakeProcess, parseJSON string) (engine.StageResult, memFiles) {
 	t.Helper()
-	logs := memLogs{}
+	logs := memFiles{}
 	res := shell.New(p).Run(context.Background(), request(parseJSON, logs))
 	return res, logs
 }
@@ -160,7 +160,7 @@ func TestWritesStdoutAndStderrLogsForAttemptZero(t *testing.T) {
 }
 
 func TestTimeoutStopsTheStage(t *testing.T) {
-	logs := memLogs{}
+	logs := memFiles{}
 	req := request("auto", logs)
 	req.Timeout = 20 * time.Millisecond
 	res := shell.New(&fakeProcess{hang: true}).Run(context.Background(), req)
@@ -176,7 +176,7 @@ func TestTimeoutStopsTheStage(t *testing.T) {
 }
 
 func TestTimeoutReportsItsStopSteps(t *testing.T) {
-	req := request("auto", memLogs{})
+	req := request("auto", memFiles{})
 	req.Timeout = 20 * time.Millisecond
 	res := shell.New(&fakeProcess{hang: true}).Run(context.Background(), req)
 	want := []runner.Stop{{Step: runner.StepSIGTERM, Cause: runner.CauseTimeout}}
@@ -188,7 +188,7 @@ func TestTimeoutReportsItsStopSteps(t *testing.T) {
 func TestInterruptedStageIsAnErrorWithoutParsingStdout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	res := shell.New(&fakeProcess{hang: true}).Run(ctx, request("auto", memLogs{}))
+	res := shell.New(&fakeProcess{hang: true}).Run(ctx, request("auto", memFiles{}))
 	if res.Status != engine.StatusError || reason(res) != engine.ReasonInterrupted || res.Output != nil {
 		t.Fatalf("result = %+v reason %s", res, reason(res))
 	}
@@ -212,7 +212,7 @@ func TestSecondInterruptForceKillsAFinishedTimeoutAsInterrupted(t *testing.T) {
 func TestForceChannelIsPassedToTheProcess(t *testing.T) {
 	force := make(chan struct{})
 	p := &fakeProcess{result: exited(0, "", "")}
-	req := request("auto", memLogs{})
+	req := request("auto", memFiles{})
 	req.Force = force
 	shell.New(p).Run(context.Background(), req)
 	if p.calls[0].Force != (<-chan struct{})(force) {

@@ -11,7 +11,7 @@ import (
 
 func runEnvelope(t *testing.T, p *fakeProcess, schema map[string]any) engine.StageResult {
 	t.Helper()
-	req := request("", memLogs{})
+	req := request("", memFiles{})
 	req.Envelope = true
 	req.OutputSchema = schema
 	return shell.New(p).Run(context.Background(), req)

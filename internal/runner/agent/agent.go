@@ -25,15 +25,16 @@ type Runner struct {
 // New returns a Runner that starts subprocesses through proc.
 func New(proc runner.Process) *Runner { return &Runner{proc: proc} }
 
-// profile is an agent profile with its selectors and patterns compiled.
-type profile struct {
+// compiledProfile is an agent profile with its selectors and patterns
+// compiled.
+type compiledProfile struct {
 	*pipeline.AgentProfile
 	extract, session, errorIf, errorMessage *selector.Selector
 	fatal                                   []*regexp.Regexp
 }
 
-func compile(p *pipeline.AgentProfile) (*profile, error) {
-	out := &profile{AgentProfile: p}
+func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
+	out := &compiledProfile{AgentProfile: p}
 	for _, sel := range []struct {
 		src string
 		dst **selector.Selector
@@ -62,9 +63,9 @@ func compile(p *pipeline.AgentProfile) (*profile, error) {
 	return out, nil
 }
 
-// attempt is what one attempt runs: resume_cmd with Resume when it is set,
-// cmd otherwise.
-type attempt struct {
+// command is what the next attempt runs: resume_cmd resuming session
+// resume when that is set, cmd otherwise.
+type command struct {
 	resume string
 	prompt string
 }
@@ -78,20 +79,25 @@ type verdict struct {
 	errText, invalidText string
 }
 
+// Selectors run with context.Background(), not the stage context, on
+// purpose: each is bounded by the selector deadline, and an interrupt or
+// timeout during evaluation must not fail the selector and end the stage
+// with the wrong reason. Interrupts are caught at the next attempt boundary.
+
 // Run implements engine.StageRunner for agent stages.
 func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult {
-	prof, err := compile(req.Agent)
+	prof, err := compile(req.Agent.Profile)
 	if err != nil {
 		// Unreachable: validation (§9) compiles every selector and fatal
 		// pattern before run_started. Kept as a defensive fallback only.
-		return failure(engine.ReasonCLIError, "invalid agent profile "+req.Agent.Name+": "+err.Error())
+		return runner.Failure(engine.ReasonCLIError, "invalid agent profile "+req.Agent.Profile.Name+": "+err.Error())
 	}
 	merged := runner.MergedSchema(req.OutputSchema)
 	compact, pretty := compactJSON(merged), prettyJSON(merged)
 	schemaFile := ""
-	if req.Logs != nil {
-		if schemaFile, err = req.Logs.WriteSchema([]byte(pretty + "\n")); err != nil {
-			return failure(engine.ReasonExitCode, "cannot write the schema file: "+err.Error())
+	if req.Files != nil {
+		if schemaFile, err = req.Files.WriteSchema([]byte(pretty + "\n")); err != nil {
+			return runner.Failure(engine.ReasonExitCode, "cannot write the schema file: "+err.Error())
 		}
 	}
 
@@ -99,11 +105,11 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	ctx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
 
-	prompt := req.Prompt
+	prompt := req.Agent.Prompt
 	if prof.InjectSchema {
 		prompt = joinBlocks(prompt, InjectedBlock(pretty))
 	}
-	next := attempt{resume: req.ResumeSession, prompt: prompt}
+	next := command{resume: req.Agent.ResumeSession, prompt: prompt}
 	var (
 		out       engine.StageResult
 		sessionID *string
@@ -115,21 +121,23 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		resumed := next.resume != ""
 		res, err := r.spawn(ctx, prof, req, next, compact, schemaFile)
 		if err != nil {
-			out.Result = errResult(engine.ReasonExitCode, "cannot start: "+err.Error())
-			return withAttempt(out, n, engine.ReasonExitCode, resumed)
+			out.Result = runner.ErrorResult(engine.ReasonExitCode, "cannot start: "+err.Error())
+			return withAttempt(out, engine.ReasonExitCode, resumed)
 		}
-		if req.Logs != nil {
-			_ = req.Logs.Write(n, "prompt", []byte(next.prompt))
-			_ = req.Logs.Write(n, "stdout", res.Stdout)
-			_ = req.Logs.Write(n, "stderr", res.Stderr)
+		if req.Files != nil {
+			_ = req.Files.WriteLog(n, "prompt", []byte(next.prompt))
+			_ = req.Files.WriteLog(n, "stdout", res.Stdout)
+			_ = req.Files.WriteLog(n, "stderr", res.Stderr)
 		}
 		out.ExitCode = res.ExitCode
 
-		if len(res.Stops) > 0 { // check 1; stdout is not parsed
-			return stopped(out, n, resumed, res, req)
+		if stopped, ok := runner.Stopped(res, req.Timeout); ok { // check 1; stdout is not parsed
+			out.Result, out.Stops = stopped.Result, stopped.Stops
+			return withAttempt(out, *stopped.Reason, resumed)
 		}
 		parsed, parseErr := runner.ParseJSON(res.Stdout)
 		if parseErr == nil && prof.session != nil {
+			// Background, not ctx: see the selector note above Run.
 			if s, err := prof.session.Run(context.Background(), parsed); err == nil {
 				if str, ok := s.(string); ok {
 					sessionID = &str
@@ -143,14 +151,14 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 				reported := engine.ReasonReported
 				out.Reason = &reported
 			}
-			return withAttempt(out, n, "", resumed)
+			return withAttempt(out, "", resumed)
 		}
-		out = withAttempt(out, n, v.reason, resumed)
+		out = withAttempt(out, v.reason, resumed)
 		if v.reason != engine.ReasonInvalidOutput || n == prof.MaxRepairRetries {
 			if v.reason == engine.ReasonInvalidOutput {
 				v.message = fmt.Sprintf("invalid output after %d attempts: %s", n+1, runner.FirstLine([]byte(v.errText)))
 			}
-			out.Result = errResult(v.reason, v.message)
+			out.Result = runner.ErrorResult(v.reason, v.message)
 			out.SessionID = sessionID
 			return out
 		}
@@ -158,17 +166,17 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	}
 }
 
-func (r *Runner) spawn(ctx context.Context, prof *profile, req engine.Request, a attempt, schema, schemaFile string) (runner.ProcResult, error) {
+func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Request, c command, schema, schemaFile string) (runner.ProcResult, error) {
 	args := prof.Cmd
-	if a.resume != "" {
+	if c.resume != "" {
 		args = prof.ResumeCmd
 	}
-	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": a.resume}
+	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": c.resume}
 	var stdin []byte
 	if prof.PromptVia == pipeline.PromptViaStdin {
-		stdin = []byte(a.prompt)
+		stdin = []byte(c.prompt)
 	} else {
-		values["prompt"] = a.prompt
+		values["prompt"] = c.prompt
 	}
 	return r.proc.Spawn(ctx, runner.Command{
 		Args: substitute(args, values), Cwd: req.Cwd, Env: req.Env, Stdin: stdin, Force: req.Force,
@@ -193,7 +201,8 @@ func substitute(args []string, values map[string]string) []string {
 }
 
 // check applies checks 2–7 of §6.3 to an attempt that was not stopped.
-func check(prof *profile, res runner.ProcResult, parsed any, parseErr error, outputSchema map[string]any) verdict {
+func check(prof *compiledProfile, res runner.ProcResult, parsed any, parseErr error, outputSchema map[string]any) verdict {
+	// Background, not ctx: see the selector note above Run.
 	errorIf := parseErr == nil && prof.errorIf != nil && prof.errorIf.Truth(context.Background(), parsed)
 	exitFailed := res.ExitCode == nil || *res.ExitCode != 0
 
@@ -220,6 +229,7 @@ func check(prof *profile, res runner.ProcResult, parsed any, parseErr error, out
 	}
 	payload := parsed
 	if prof.extract != nil {
+		// Background, not ctx: see the selector note above Run.
 		p, err := prof.extract.Run(context.Background(), parsed)
 		if err != nil {
 			return invalid(err.Error(), string(res.Stdout))
@@ -245,8 +255,9 @@ func check(prof *profile, res runner.ProcResult, parsed any, parseErr error, out
 
 // cliErrorMessage is error_message_path's result, or the first line of
 // stderr when that is unset or fails (§6.3).
-func cliErrorMessage(prof *profile, parsed any, stderr []byte) string {
+func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
 	if prof.errorMessage != nil {
+		// Background, not ctx: see the selector note above Run.
 		if v, err := prof.errorMessage.Run(context.Background(), parsed); err == nil {
 			if s, ok := v.(string); ok {
 				return s
@@ -260,62 +271,38 @@ func cliErrorMessage(prof *profile, parsed any, stderr []byte) string {
 // repair is the next attempt after an invalid_output one (§6.4): resume the
 // latest session when there is one and the profile can resume, otherwise
 // run cmd afresh with the original prompt.
-func repair(prof *profile, prompt, pretty string, sessionID *string, v verdict) attempt {
+func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) command {
 	block := RepairBlock(v.errText, v.invalidText)
 	schemaLines := ""
 	if prof.InjectSchema {
 		schemaLines = schemaLinesOf(pretty)
 	}
 	if sessionID != nil && prof.ResumeCmd != nil {
-		return attempt{resume: *sessionID, prompt: strings.TrimPrefix(block, blockRule) + schemaLines}
+		return command{resume: *sessionID, prompt: strings.TrimPrefix(block, blockRule) + schemaLines}
 	}
-	return attempt{prompt: joinBlocks(prompt, block) + schemaLines}
-}
-
-// stopped is the result of an attempt that rail stopped (check 1, §5.7).
-// The engine words an interrupted stage's message.
-func stopped(out engine.StageResult, n int, resumed bool, res runner.ProcResult, req engine.Request) engine.StageResult {
-	reason, msg := engine.ReasonInterrupted, "interrupted"
-	if res.Stops[len(res.Stops)-1].Cause == runner.CauseTimeout {
-		reason, msg = engine.ReasonTimeout, "timed out after "+runner.FormatDuration(req.Timeout)
-	}
-	out = withAttempt(out, n, reason, resumed)
-	out.Result = errResult(reason, msg)
-	for _, st := range res.Stops {
-		out.Stops = append(out.Stops, engine.Stop{Step: st.Step, Cause: st.Cause})
-	}
-	return out
+	return command{prompt: joinBlocks(prompt, block) + schemaLines}
 }
 
 // stoppedBetween ends a stage whose timeout elapsed, or that was
 // interrupted, between two attempts: no further attempt starts.
 func stoppedBetween(out engine.StageResult, ctxErr error, timeout time.Duration) engine.StageResult {
+	cause := runner.CauseInterrupt
 	if ctxErr == context.DeadlineExceeded {
-		out.Result = errResult(engine.ReasonTimeout, "timed out after "+runner.FormatDuration(timeout))
-	} else {
-		out.Result = errResult(engine.ReasonInterrupted, "interrupted")
+		cause = runner.CauseTimeout
 	}
+	out.Result = runner.ErrorResult(runner.StopReason(cause, timeout))
 	return out
 }
 
-// withAttempt records attempt n; reason "" is a successful attempt.
-func withAttempt(out engine.StageResult, n int, reason string, resumed bool) engine.StageResult {
+// withAttempt appends the next attempt to the log; reason "" is a
+// successful attempt.
+func withAttempt(out engine.StageResult, reason string, resumed bool) engine.StageResult {
 	a := engine.Attempt{Resumed: resumed}
 	if reason != "" {
 		a.FailureReason = &reason
 	}
 	out.AttemptLog = append(out.AttemptLog, a)
-	count := n + 1
-	out.Attempts = &count
 	return out
-}
-
-func errResult(reason, msg string) engine.Result {
-	return engine.Result{Status: engine.StatusError, Message: msg, Reason: &reason}
-}
-
-func failure(reason, msg string) engine.StageResult {
-	return engine.StageResult{Result: errResult(reason, msg)}
 }
 
 // joinBlocks puts block after text, separated by one blank line.

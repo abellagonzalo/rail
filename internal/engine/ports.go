@@ -16,14 +16,16 @@ type StageRunner interface {
 type Store interface {
 	SaveState(State) error
 	AppendEvent(Event) error
-	// StageLogs returns the sink for one stage's log files (§8.2).
-	StageLogs(iteration int, stageID string) Logs
+	// StageFiles returns the sink for the files one stage leaves in the
+	// run directory: its logs (§8.2) and its merged schema (§6.1).
+	StageFiles(iteration int, stageID string) StageFiles
 }
 
-// Logs receives the files one stage leaves in the run directory.
-type Logs interface {
-	// Write stores one stream ("prompt", "stdout" or "stderr") of one attempt.
-	Write(attempt int, stream string, data []byte) error
+// StageFiles receives the files one stage leaves in the run directory.
+type StageFiles interface {
+	// WriteLog stores one log stream ("prompt", "stdout" or "stderr") of
+	// one attempt.
+	WriteLog(attempt int, stream string, data []byte) error
 	// WriteSchema stores an agent stage's merged schema as
 	// schemas/<stage_id>.json and returns that file's path (§6.1).
 	WriteSchema(data []byte) (path string, err error)
@@ -46,17 +48,23 @@ type Request struct {
 	Envelope     bool
 	OutputSchema map[string]any
 
-	// Agent stages (§6): the profile, the rendered prompt and, when it
-	// selects resume_cmd, the session to resume (§4.6). Agent is nil for
-	// every other stage. Env already layers the profile's env.
-	Agent         *pipeline.AgentProfile
-	Prompt        string
-	ResumeSession string
+	// Agent is set for agent stages only (§6), nil for every other stage.
+	// Env already layers the profile's env.
+	Agent *AgentRequest
 
-	Logs Logs
+	Files StageFiles
 	// Force is closed on a second interrupt: the runner SIGKILLs its
 	// subprocess at once (§5.7).
 	Force <-chan struct{}
+}
+
+// AgentRequest is the part of a Request only agent stages have.
+type AgentRequest struct {
+	Profile *pipeline.AgentProfile
+	Prompt  string // rendered
+	// ResumeSession is the session to resume when it selects resume_cmd
+	// (§4.6); empty otherwise.
+	ResumeSession string
 }
 
 // Stage statuses (§5.1).
@@ -89,8 +97,8 @@ type StageResult struct {
 	Result
 
 	ExitCode *int // subprocess stages only; nil when killed by a signal
-	Attempts *int // agent stages only
-	// AttemptLog has one entry per agent attempt, each a stage_attempt event.
+	// AttemptLog has one entry per agent attempt, each a stage_attempt
+	// event. Its length is the record's attempts.
 	AttemptLog []Attempt
 	// Stops are the stop-sequence steps rail took, each a stage_stop event.
 	Stops []Stop

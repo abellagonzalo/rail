@@ -60,13 +60,13 @@ func (s *fakeStore) AppendEvent(e engine.Event) error {
 	return nil
 }
 
-func (s *fakeStore) StageLogs(iteration int, stageID string) engine.Logs { return nopLogs{} }
+func (s *fakeStore) StageFiles(iteration int, stageID string) engine.StageFiles { return nopFiles{} }
 
-type nopLogs struct{}
+type nopFiles struct{}
 
-func (nopLogs) Write(attempt int, stream string, data []byte) error { return nil }
+func (nopFiles) WriteLog(attempt int, stream string, data []byte) error { return nil }
 
-func (nopLogs) WriteSchema(data []byte) (string, error) { return "/run/schemas/s.json", nil }
+func (nopFiles) WriteSchema(data []byte) (string, error) { return "/run/schemas/s.json", nil }
 
 // fakeClock returns start, then advances by step on every read. Interrupts
 // read it from their own goroutine.
@@ -289,7 +289,7 @@ func TestRequestCarriesResolvedCwdAndLayeredEnv(t *testing.T) {
 		t.Errorf("rel request = %+v", got[1])
 	}
 	assertEqual(t, "run", got[2].Run, "echo ok")
-	if got[2].Logs == nil {
-		t.Error("request has no Logs sink")
+	if got[2].Files == nil {
+		t.Error("request has no Files sink")
 	}
 }

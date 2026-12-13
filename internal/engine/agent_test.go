@@ -36,12 +36,12 @@ func TestAgentStageGetsItsRenderedFieldsAndProfile(t *testing.T) {
 		map[string]engine.StageResult{"implement": withSession(completed(map[string]any{}), "s-1"), "open_pr": completed(map[string]any{})})
 
 	req := h.runner.requests[0]
-	if req.Agent != claude || req.Prompt != "Implement #11\n" || req.ResumeSession != "" || req.OutputSchema["type"] != "object" {
+	if req.Agent == nil || req.Agent.Profile != claude || req.Agent.Prompt != "Implement #11\n" || req.Agent.ResumeSession != "" || req.OutputSchema["type"] != "object" {
 		t.Errorf("implement request = %+v", req)
 	}
 	// rail's environment, then the profile's env, then the stage's (§6.1).
 	assertEqual(t, "env", strings.Join(req.Env, " "), "HOME=/home/u CLAUDE_FLAG=profile SHARED=stage-11")
-	if got := h.runner.requests[1].ResumeSession; got != "s-1" {
+	if got := h.runner.requests[1].Agent.ResumeSession; got != "s-1" {
 		t.Errorf("open_pr resume_session = %q", got)
 	}
 }
@@ -59,9 +59,7 @@ func TestResumeSessionOfANonStringIsARenderError(t *testing.T) {
 
 func TestAgentAttemptsAreRecordedAndEachEmitsAnEvent(t *testing.T) {
 	invalid := engine.ReasonInvalidOutput
-	two := 2
 	res := withSession(completed(map[string]any{}), "s-1")
-	res.Attempts = &two
 	res.AttemptLog = []engine.Attempt{{FailureReason: &invalid}, {Resumed: true}}
 	_, h := runWith(t, agentPipeline(agentStage("implement", "go")), nil, map[string]engine.StageResult{"implement": res})
 

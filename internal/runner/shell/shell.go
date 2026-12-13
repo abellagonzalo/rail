@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
@@ -29,32 +28,41 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		Args: []string{"sh", "-c", req.Run}, Cwd: req.Cwd, Env: req.Env, Force: req.Force,
 	})
 	if err != nil {
-		return failure(engine.ReasonExitCode, nil, fmt.Sprintf("cannot start: %v", err))
+		return runner.Failure(engine.ReasonExitCode, fmt.Sprintf("cannot start: %v", err))
 	}
-	if req.Logs != nil {
-		_ = req.Logs.Write(0, "stdout", res.Stdout)
-		_ = req.Logs.Write(0, "stderr", res.Stderr)
+	if req.Files != nil {
+		_ = req.Files.WriteLog(0, "stdout", res.Stdout)
+		_ = req.Files.WriteLog(0, "stderr", res.Stderr)
 	}
+	out := stageResult(res, req)
+	out.ExitCode = res.ExitCode
+	return out
+}
 
-	if stopped := stopResult(res, req.Timeout); stopped != nil {
-		return *stopped
+// stageResult is the stage result of a subprocess that ran, without its
+// exit code.
+func stageResult(res runner.ProcResult, req engine.Request) engine.StageResult {
+	// Stopped: the last step's cause decides the reason and stdout is not
+	// parsed (§5.7, §7.2). The engine words an interrupted stage's message.
+	if stopped, ok := runner.Stopped(res, req.Timeout); ok {
+		return stopped
 	}
 	if res.ExitCode == nil || *res.ExitCode != 0 {
-		return failure(engine.ReasonExitCode, res.ExitCode, runner.ExitMessage(res))
+		return runner.Failure(engine.ReasonExitCode, runner.ExitMessage(res))
 	}
 
 	if req.Envelope {
 		return envelopeResult(res, req.OutputSchema)
 	}
 
-	out := engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted}, ExitCode: res.ExitCode}
+	out := engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted}}
 	switch req.ParseJSON {
 	case pipeline.ParseJSONNever:
 		out.Output = trimNewline(res.Stdout)
 	case pipeline.ParseJSONAlways:
 		v, err := runner.ParseJSON(res.Stdout)
 		if err != nil {
-			return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid JSON on stdout: "+err.Error())
+			return runner.Failure(engine.ReasonInvalidOutput, "invalid JSON on stdout: "+err.Error())
 		}
 		out.Output = v
 	default: // auto
@@ -72,45 +80,21 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.StageResult {
 	v, err := runner.ParseJSON(res.Stdout)
 	if err != nil {
-		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+err.Error())
+		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+err.Error())
 	}
 	env, problems, err := runner.CheckEnvelope(v, outputSchema)
 	if err != nil {
-		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+err.Error())
+		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+err.Error())
 	}
 	if len(problems) > 0 {
-		return failure(engine.ReasonInvalidOutput, res.ExitCode, "invalid envelope: "+strings.Join(problems, "; "))
+		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+strings.Join(problems, "; "))
 	}
-	out := engine.StageResult{
-		Result:   engine.Result{Status: env.Status, Message: env.Message, Output: env.Output},
-		ExitCode: res.ExitCode,
-	}
+	out := engine.StageResult{Result: engine.Result{Status: env.Status, Message: env.Message, Output: env.Output}}
 	if env.Status == engine.StatusError {
 		r := engine.ReasonReported
 		out.Reason = &r
 	}
 	return out
-}
-
-// stopResult is the result of a subprocess that rail stopped (§5.7, §7.2),
-// or nil when it was not stopped. The last step's cause decides the reason;
-// stdout is not parsed. The engine words an interrupted stage's message.
-func stopResult(res runner.ProcResult, timeout time.Duration) *engine.StageResult {
-	if len(res.Stops) == 0 {
-		return nil
-	}
-	out := failure(engine.ReasonInterrupted, res.ExitCode, "interrupted")
-	if res.Stops[len(res.Stops)-1].Cause == runner.CauseTimeout {
-		out = failure(engine.ReasonTimeout, res.ExitCode, "timed out after "+runner.FormatDuration(timeout))
-	}
-	for _, st := range res.Stops {
-		out.Stops = append(out.Stops, engine.Stop{Step: st.Step, Cause: st.Cause})
-	}
-	return &out
-}
-
-func failure(reason string, exitCode *int, msg string) engine.StageResult {
-	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Reason: &reason}, ExitCode: exitCode}
 }
 
 func trimNewline(b []byte) string {

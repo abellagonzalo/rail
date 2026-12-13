@@ -91,11 +91,11 @@ func TestRunDirectoryLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	logs := s.StageLogs(0, "setup")
-	if err := logs.Write(0, "stdout", []byte("hi\n")); err != nil {
+	logs := s.StageFiles(0, "setup")
+	if err := logs.WriteLog(0, "stdout", []byte("hi\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.StageLogs(3, "pick").Write(0, "stderr", nil); err != nil {
+	if err := s.StageFiles(3, "pick").WriteLog(0, "stderr", nil); err != nil {
 		t.Fatal(err)
 	}
 
