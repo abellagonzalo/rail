@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "start-failure-cwd",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "failed",
+  "exit_code": 1,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:05.723Z",
+  "inputs": {},
+  "trigger": {
+    "stage_id": "broken",
+    "status": "error",
+    "message": "cannot start: cwd $WORK/does-not-exist: no such file or directory",
+    "output": null,
+    "session_id": null,
+    "reason": "exit_code"
+  },
+  "stages": [
+    {
+      "id": "broken",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:05.323Z",
+      "duration_ms": 100,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "error",
+        "message": "cannot start: cwd $WORK/does-not-exist: no such file or directory",
+        "output": null,
+        "session_id": null,
+        "reason": "exit_code"
+      },
+      "iterations": null
+    },
+    {
+      "id": "notify",
+      "hook": "on_error",
+      "started_at": "2026-12-12T14:30:05.523Z",
+      "finished_at": "2026-12-12T14:30:05.623Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "broken (exit_code)",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

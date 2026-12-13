@@ -1,0 +1,15 @@
+version: 1
+name: start-failure-cwd
+stages:
+  - id: broken
+    type: deterministic
+    cwd: does-not-exist
+    run: touch never-ran
+  - id: never
+    type: deterministic
+    run: touch never-ran
+on_error:
+  stages:
+    - id: notify
+      type: deterministic
+      run: 'echo "${{ trigger.stage_id }} (${{ trigger.reason }})"'

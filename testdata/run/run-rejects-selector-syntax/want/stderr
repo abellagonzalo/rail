@@ -1,0 +1,1 @@
+pipeline.yaml:6:19: extract_path does not compile: unexpected EOF [selector-syntax]

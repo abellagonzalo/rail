@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"syscall"
@@ -35,6 +37,9 @@ func New(grace time.Duration) Proc { return Proc{grace: grace} }
 
 // Spawn implements runner.Process.
 func (p Proc) Spawn(ctx context.Context, cmd runner.Command) (runner.ProcResult, error) {
+	if err := checkCwd(cmd.Cwd); err != nil {
+		return runner.ProcResult{}, err
+	}
 	c := exec.Command(cmd.Args[0], cmd.Args[1:]...)
 	c.Dir = cmd.Cwd
 	c.Env = cmd.Env
@@ -109,6 +114,26 @@ wait:
 // supervise waits for the leader to exit, running the stop sequence when
 // ctx ends or force closes, and returns the steps it took. A leader that
 // has already exited is never signalled (§7.2).
+// checkCwd reports a cwd the subprocess cannot start in, naming it: a failed
+// chdir would otherwise surface as the exec of the command failing.
+func checkCwd(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err
+		}
+		return fmt.Errorf("cwd %s: %w", dir, err)
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("cwd %s: %w", dir, syscall.ENOTDIR)
+	}
+	return nil
+}
+
 func (p Proc) supervise(ctx context.Context, force <-chan struct{}, pid int, exited <-chan struct{}) []runner.Stop {
 	var stops []runner.Stop
 	// signal sends sig to the group unless the leader has exited, and
