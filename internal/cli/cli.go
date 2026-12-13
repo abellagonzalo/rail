@@ -30,9 +30,8 @@ type Stdio struct {
 
 // Exit codes that do not come from a run (§2.1).
 const (
-	exitFailed      = 1
-	exitUsage       = 2
-	exitInterrupted = 130
+	exitFailed = 1
+	exitUsage  = 2
 )
 
 var signalNames = map[os.Signal]string{
@@ -155,7 +154,12 @@ func parseRunArgs(args []string) (runArgs, error) {
 func runCommand(args []string, env []string, stdio Stdio) int {
 	interrupts, stopSignals := notifyInterrupts()
 	defer stopSignals()
+	return runWithInterrupts(args, env, stdio, interrupts)
+}
 
+// runWithInterrupts is `rail run` receiving interrupts from interrupts.
+// Tests feed it directly.
+func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-chan string) int {
 	ra, err := parseRunArgs(args)
 	if err != nil {
 		return usageError(stdio, err.Error())
@@ -193,16 +197,10 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 	}
 	startedAt := seams.clock.Now()
 	runID := store.RunID(startedAt, seams.random)
-	select {
-	case <-interrupts: // before run_started: no state directory (§5.7)
-		return exitInterrupted
-	default:
-	}
 	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
 	if err != nil {
 		return fail(exitFailed, "cannot create run directory: %v", err)
 	}
-	defer st.Close()
 
 	procs := proc.New(seams.grace)
 	out := engine.Run(context.Background(), engine.Config{
@@ -220,6 +218,13 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 		Clock:      seams.clock,
 		Interrupts: interrupts,
 	})
+	if out.NotStarted { // interrupted before run_started: no state directory (§5.7)
+		if err := st.Remove(); err != nil {
+			fmt.Fprintf(stdio.Err, "rail: cannot remove run directory: %v\n", err)
+		}
+		return out.ExitCode
+	}
+	st.Close()
 	return out.ExitCode
 }
 
