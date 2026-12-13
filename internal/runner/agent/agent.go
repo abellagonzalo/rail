@@ -63,9 +63,9 @@ func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
 	return out, nil
 }
 
-// command is what the next attempt runs: resume_cmd resuming session
+// invocation is what the next attempt runs: resume_cmd resuming session
 // resume when that is set, cmd otherwise.
-type command struct {
+type invocation struct {
 	resume string
 	prompt string
 }
@@ -109,7 +109,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	if prof.InjectSchema {
 		prompt = joinBlocks(prompt, InjectedBlock(pretty))
 	}
-	next := command{resume: req.Agent.ResumeSession, prompt: prompt}
+	inv := invocation{resume: req.Agent.ResumeSession, prompt: prompt}
 	var (
 		out       engine.StageResult
 		sessionID *string
@@ -118,14 +118,14 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		if n > 0 && ctx.Err() != nil { // between attempts (§5.7)
 			return stoppedBetween(out, ctx.Err(), req.Timeout)
 		}
-		resumed := next.resume != ""
-		res, err := r.spawn(ctx, prof, req, next, compact, schemaFile)
+		resumed := inv.resume != ""
+		res, err := r.spawn(ctx, prof, req, inv, compact, schemaFile)
 		if err != nil {
 			out.Result = runner.ErrorResult(engine.ReasonExitCode, "cannot start: "+err.Error())
 			return withAttempt(out, engine.ReasonExitCode, resumed)
 		}
 		if req.Files != nil {
-			_ = req.Files.WriteLog(n, "prompt", []byte(next.prompt))
+			_ = req.Files.WriteLog(n, "prompt", []byte(inv.prompt))
 			_ = req.Files.WriteLog(n, "stdout", res.Stdout)
 			_ = req.Files.WriteLog(n, "stderr", res.Stderr)
 		}
@@ -162,21 +162,21 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 			out.SessionID = sessionID
 			return out
 		}
-		next = repair(prof, prompt, pretty, sessionID, v)
+		inv = repair(prof, prompt, pretty, sessionID, v)
 	}
 }
 
-func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Request, c command, schema, schemaFile string) (runner.ProcResult, error) {
+func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Request, inv invocation, schema, schemaFile string) (runner.ProcResult, error) {
 	args := prof.Cmd
-	if c.resume != "" {
+	if inv.resume != "" {
 		args = prof.ResumeCmd
 	}
-	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": c.resume}
+	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": inv.resume}
 	var stdin []byte
 	if prof.PromptVia == pipeline.PromptViaStdin {
-		stdin = []byte(c.prompt)
+		stdin = []byte(inv.prompt)
 	} else {
-		values["prompt"] = c.prompt
+		values["prompt"] = inv.prompt
 	}
 	return r.proc.Spawn(ctx, runner.Command{
 		Args: substitute(args, values), Cwd: req.Cwd, Env: req.Env, Stdin: stdin, Force: req.Force,
@@ -274,16 +274,16 @@ func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
 // injected block when injection is on). With injection on, only a resumed
 // session gets the schema lines after the repair block; a fresh prompt
 // already has them in its injected block.
-func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) command {
+func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) invocation {
 	block := RepairBlock(v.errText, v.invalidText)
 	if sessionID != nil && prof.ResumeCmd != nil {
 		resumePrompt := strings.TrimPrefix(block, blockRule)
 		if prof.InjectSchema {
 			resumePrompt += schemaLinesOf(pretty)
 		}
-		return command{resume: *sessionID, prompt: resumePrompt}
+		return invocation{resume: *sessionID, prompt: resumePrompt}
 	}
-	return command{prompt: joinBlocks(prompt, block)}
+	return invocation{prompt: joinBlocks(prompt, block)}
 }
 
 // stoppedBetween ends a stage whose timeout elapsed, or that was
