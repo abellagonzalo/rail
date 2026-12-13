@@ -271,8 +271,9 @@ func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
 // repair is the next attempt after an invalid_output one (§6.4): resume the
 // latest session when there is one and the profile can resume, otherwise
 // run cmd afresh with the original prompt (which already carries the
-// injected block when injection is on). Only a resumed session gets the
-// schema lines after the repair block; a fresh prompt already has them.
+// injected block when injection is on). With injection on, only a resumed
+// session gets the schema lines after the repair block; a fresh prompt
+// already has them in its injected block.
 func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) command {
 	block := RepairBlock(v.errText, v.invalidText)
 	if sessionID != nil && prof.ResumeCmd != nil {
