@@ -1,2 +1,3 @@
 .rail/
 .rail-worktrees/
+.claude/settings.local.json
