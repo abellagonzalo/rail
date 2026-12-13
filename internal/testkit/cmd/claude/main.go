@@ -1,6 +1,7 @@
 // Command claude is a test mock of `claude -p --output-format json`
 // (spec §11.3). Each call pops the first line of the file $MOCK_PLAN, a
-// behaviour and, for `completed`, the output keys to fill, and appends {"behaviour","resume","cwd","prompt"} as one JSON
+// behaviour and, for `completed`, the output keys to fill, and
+// appends {"behaviour","resume","cwd","prompt"} as one JSON
 // line to $MOCK_CALLS. The prompt is read from stdin.
 package main
 

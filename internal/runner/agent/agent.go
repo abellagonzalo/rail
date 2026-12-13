@@ -96,7 +96,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	// merged schema's root anyOf; the injected and repair blocks show the
 	// merged schema, and rail checks replies against it (§6.2, ADR 0004).
 	base := runner.BaseSchema()
-	compact, merged := compactJSON(base), prettyJSON(runner.MergedSchema(req.OutputSchema))
+	cliSchema, promptSchema := compactJSON(base), prettyJSON(runner.MergedSchema(req.OutputSchema))
 	schemaFile := ""
 	if req.Files != nil {
 		if schemaFile, err = req.Files.WriteSchema([]byte(prettyJSON(base) + "\n")); err != nil {
@@ -110,7 +110,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 
 	prompt := req.Agent.Prompt
 	if prof.InjectSchema {
-		prompt = joinBlocks(prompt, InjectedBlock(merged))
+		prompt = joinBlocks(prompt, InjectedBlock(promptSchema))
 	}
 	inv := invocation{session: req.Agent.ResumeSession, prompt: prompt}
 	var (
@@ -122,7 +122,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 			return stoppedBetween(out, ctx.Err(), req.Timeout)
 		}
 		resumed := inv.session != ""
-		res, err := r.spawn(ctx, prof, req, inv, compact, schemaFile)
+		res, err := r.spawn(ctx, prof, req, inv, cliSchema, schemaFile)
 		if err != nil {
 			out.Result = runner.ErrorResult(engine.ReasonExitCode, "cannot start: "+err.Error())
 			return withAttempt(out, engine.ReasonExitCode, resumed)
@@ -165,7 +165,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 			out.SessionID = sessionID
 			return out
 		}
-		inv = repair(prof, prompt, merged, sessionID, v)
+		inv = repair(prof, prompt, promptSchema, sessionID, v)
 	}
 }
 

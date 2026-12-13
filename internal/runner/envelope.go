@@ -68,7 +68,7 @@ func envelopeSchema(status, output any) map[string]any {
 // "<instance path>: <message>", in instance-path order; it is empty when v
 // is a valid envelope. err is set only when a schema does not compile.
 func CheckEnvelope(v any, outputSchema map[string]any) (env Envelope, problems []string, err error) {
-	if problems, err = validate(MergedSchema(nil), v, ""); err != nil {
+	if problems, err = validate(BaseSchema(), v, ""); err != nil {
 		return env, nil, err
 	}
 	m, _ := v.(map[string]any)
