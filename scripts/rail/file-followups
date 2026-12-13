@@ -1,0 +1,28 @@
+#!/bin/sh
+# file-followups <repo> <n> <pr_url> <followups_json>
+# Files what the implement session noticed but left out of the PR for issue <n>:
+# <followups_json> is an array of {"title", "body"}. Each becomes a new issue
+# labelled needs-triage, its body ending with a footer that links issue <n> and
+# <pr_url>. At most 3 are filed; the rest are noted on stderr and skipped. An
+# empty array is a no-op. Prints the URL of each issue filed.
+set -eu
+repo=$1 n=$2 pr_url=$3 followups=$4
+max=3
+printf '%s' "$followups" | jq -e 'type == "array" and all(.[]; type == "object" and (.title | type == "string" and length > 0) and (.body | type == "string"))' >/dev/null || {
+  echo "file-followups: expected an array of {\"title\": <non-empty string>, \"body\": <string>}, got: $followups" >&2
+  exit 1
+}
+count=$(printf '%s' "$followups" | jq length)
+if [ "$count" -gt "$max" ]; then
+  printf '%s' "$followups" | jq -r --argjson max "$max" '.[$max:][] | "file-followups: over the cap of \($max), skipped: \(.title)"' >&2
+fi
+tmp="${TMPDIR:-/tmp}/rail-followup.$$"
+trap 'rm -f "$tmp"' EXIT
+i=0
+while [ "$i" -lt "$count" ] && [ "$i" -lt "$max" ]; do
+  title=$(printf '%s' "$followups" | jq -r --argjson i "$i" '.[$i].title')
+  printf '%s' "$followups" | jq -r --argjson i "$i" --arg n "$n" --arg pr "$pr_url" \
+    '.[$i].body + "\n\n---\nFound by rail while working #\($n) (\($pr))."' >"$tmp"
+  gh api "repos/$repo/issues" -f "title=$title" -F "body=@$tmp" -f "labels[]=needs-triage" --jq .html_url
+  i=$((i + 1))
+done

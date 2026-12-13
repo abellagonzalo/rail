@@ -14,6 +14,13 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of
    the `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
    worktree is always removed; the branch stays until the PR merges.
+   Then `find_followups`, resumed from the same session, proposes up to 3
+   follow-ups: concrete, unfixed findings outside the issue's scope that no
+   open issue tracks yet. `file-followups` files each as a new issue labelled
+   `needs-triage`, with a footer linking the source issue and the PR. If either
+   stage fails or the agent asks for a human, the failure is posted on the
+   source issue as `rail couldn't file follow-ups: <message>`, with no relabel;
+   the PR is untouched.
 3. needs-human: the agent's question is posted on the issue, which is relabelled
    `needs-info`; the next issue is picked up.
 4. error: the failure is posted on the issue, which is relabelled `needs-triage`;
