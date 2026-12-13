@@ -1,0 +1,8 @@
+version: 1
+name: demo
+inputs:
+  k: {}
+stages:
+  - id: a
+    type: deterministic
+    run: echo ${{ inputs[inputs.k] }} ${{ env[inputs.k] }}
