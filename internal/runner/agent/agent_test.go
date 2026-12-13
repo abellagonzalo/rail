@@ -57,19 +57,19 @@ func (p *fakeProcess) Spawn(ctx context.Context, cmd runner.Command) (runner.Pro
 	return s.result, nil
 }
 
-type memLogs struct {
+type memFiles struct {
 	files  map[string]string
 	schema string
 }
 
-func newLogs() *memLogs { return &memLogs{files: map[string]string{}} }
+func newFiles() *memFiles { return &memFiles{files: map[string]string{}} }
 
-func (l *memLogs) Write(attempt int, stream string, data []byte) error {
+func (l *memFiles) WriteLog(attempt int, stream string, data []byte) error {
 	l.files[fmt.Sprintf("%d.%s", attempt, stream)] = string(data)
 	return nil
 }
 
-func (l *memLogs) WriteSchema(data []byte) (string, error) {
+func (l *memFiles) WriteSchema(data []byte) (string, error) {
 	l.schema = string(data)
 	return "/run/schemas/implement.json", nil
 }
@@ -113,9 +113,10 @@ var summarySchema = map[string]any{
 	"required":   []any{"summary"},
 }
 
-func request(prof *pipeline.AgentProfile, logs engine.Logs) engine.Request {
+func request(prof *pipeline.AgentProfile, files engine.StageFiles) engine.Request {
 	return engine.Request{StageID: "implement", Cwd: "/work", Env: []string{"A=1"}, Timeout: time.Minute,
-		Agent: prof, Prompt: "Implement issue #11\n", OutputSchema: summarySchema, Logs: logs}
+		Agent:        &engine.AgentRequest{Profile: prof, Prompt: "Implement issue #11\n"},
+		OutputSchema: summarySchema, Files: files}
 }
 
 func run(t *testing.T, p *fakeProcess, req engine.Request) engine.StageResult {
@@ -168,7 +169,7 @@ func attempts(r engine.StageResult) string {
 
 func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 	p := &fakeProcess{steps: []step{exited(0, reply("s-1", envelope("completed", "done", map[string]any{"summary": "it works"})), "")}}
-	logs := newLogs()
+	logs := newFiles()
 	res := run(t, p, request(claudeProfile(), logs))
 
 	if res.Status != engine.StatusCompleted || res.Message != "done" || res.Reason != nil {
@@ -180,8 +181,8 @@ func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 	if session(res) != "s-1" {
 		t.Errorf("session_id = %s", session(res))
 	}
-	if res.Attempts == nil || *res.Attempts != 1 || attempts(res) != "ok/fresh" {
-		t.Errorf("attempts = %v, log %q", res.Attempts, attempts(res))
+	if attempts(res) != "ok/fresh" {
+		t.Errorf("attempt log %q", attempts(res))
 	}
 	if res.ExitCode == nil || *res.ExitCode != 0 {
 		t.Errorf("exit code = %v", res.ExitCode)
@@ -190,7 +191,7 @@ func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 
 func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
 	p := &fakeProcess{steps: []step{exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), "")}}
-	logs := newLogs()
+	logs := newFiles()
 	run(t, p, request(claudeProfile(), logs))
 
 	c := p.calls[0].cmd

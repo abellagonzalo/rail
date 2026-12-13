@@ -344,7 +344,10 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 	done.FinishedAt = &fin
 	done.DurationMS = &dur
 	done.ExitCode = res.ExitCode
-	done.Attempts = res.Attempts
+	done.Attempts = nil // null for stages that made no agent attempt
+	if n := len(res.AttemptLog); n > 0 {
+		done.Attempts = &n
+	}
 	result := res.Result
 	done.Result = &result
 	r.stages[st.ID] = resultValue(result)
@@ -378,20 +381,21 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		ParseJSON:    st.ParseJSON,
 		Envelope:     st.Envelope,
 		OutputSchema: st.OutputSchema,
-		Logs:         r.ports.Store.StageLogs(sc.iteration, st.ID),
+		Files:        r.ports.Store.StageFiles(sc.iteration, st.ID),
 		Force:        r.force,
 	}
 	var err error
 	envLayers := []map[string]string{nil}
 	if st.Type == pipeline.TypeAgent {
-		req.Agent = r.cfg.Pipeline.Agents[st.Agent]
-		if req.Prompt, err = expr.Render(st.Prompt, r.context); err != nil {
+		ar := &AgentRequest{Profile: r.cfg.Pipeline.Agents[st.Agent]}
+		if ar.Prompt, err = expr.Render(st.Prompt, r.context); err != nil {
 			return failure(ReasonRender, "prompt: "+err.Error()), false
 		}
-		if req.ResumeSession, err = expr.RenderSession(st.ResumeSession, r.context); err != nil {
+		if ar.ResumeSession, err = expr.RenderSession(st.ResumeSession, r.context); err != nil {
 			return failure(ReasonRender, "resume_session: "+err.Error()), false
 		}
-		envLayers = []map[string]string{req.Agent.Env}
+		req.Agent = ar
+		envLayers = []map[string]string{ar.Profile.Env}
 	} else if req.Run, err = expr.Render(st.Run, r.context); err != nil {
 		return failure(ReasonRender, "run: "+err.Error()), false
 	}

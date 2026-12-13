@@ -367,7 +367,7 @@ func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path stri
 	if v, ok := d.required(m, n, path, "run"); ok {
 		s.Run, _ = d.str(v, join(path, "run"), "run")
 	}
-	d.process(m, path, s)
+	d.decodeProcessFields(m, path, s)
 	if v, ok := m["parse_json"]; ok {
 		modes := []string{ParseJSONAuto, ParseJSONAlways, ParseJSONNever}
 		if v.Kind != yaml.ScalarNode || !slices.Contains(modes, v.Value) {
@@ -395,7 +395,7 @@ func (d *decoder) agentStage(n *yaml.Node, m map[string]*yaml.Node, path string,
 	if v, ok := d.required(m, n, path, "prompt"); ok {
 		s.Prompt, _ = d.str(v, join(path, "prompt"), "prompt")
 	}
-	d.process(m, path, s)
+	d.decodeProcessFields(m, path, s)
 	s.Agent = d.defaultAgent
 	if v, ok := m["agent"]; ok {
 		if name, ok := d.str(v, join(path, "agent"), "agent"); ok {
@@ -420,8 +420,8 @@ func (d *decoder) agentStage(n *yaml.Node, m map[string]*yaml.Node, path string,
 	}
 }
 
-// process decodes the fields deterministic and agent stages share (§3.2).
-func (d *decoder) process(m map[string]*yaml.Node, path string, s *Stage) {
+// decodeProcessFields decodes the fields deterministic and agent stages share (§3.2).
+func (d *decoder) decodeProcessFields(m map[string]*yaml.Node, path string, s *Stage) {
 	if v, ok := m["cwd"]; ok {
 		s.Cwd, _ = d.str(v, join(path, "cwd"), "cwd")
 	}

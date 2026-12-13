@@ -141,25 +141,26 @@ func bareCause(err error) error {
 	return err
 }
 
-// StageLogs returns the sink for logs/<iteration>_<stage_id>.<attempt>.<stream>.
-func (s *Store) StageLogs(iteration int, stageID string) engine.Logs {
-	return stageLogs{dir: filepath.Join(s.dir, "logs"), prefix: fmt.Sprintf("%d_%s", iteration, stageID),
+// StageFiles returns the sink for logs/<iteration>_<stage_id>.<attempt>.<stream>
+// and schemas/<stage_id>.json.
+func (s *Store) StageFiles(iteration int, stageID string) engine.StageFiles {
+	return stageFiles{logDir: filepath.Join(s.dir, "logs"), prefix: fmt.Sprintf("%d_%s", iteration, stageID),
 		schema: filepath.Join(s.dir, "schemas", stageID+".json")}
 }
 
-type stageLogs struct {
-	dir, prefix string
-	schema      string // schemas/<stage_id>.json
+type stageFiles struct {
+	logDir, prefix string
+	schema         string // schemas/<stage_id>.json
 }
 
-func (l stageLogs) WriteSchema(data []byte) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(l.schema), 0o755); err != nil {
+func (f stageFiles) WriteSchema(data []byte) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(f.schema), 0o755); err != nil {
 		return "", err
 	}
-	return l.schema, os.WriteFile(l.schema, data, 0o644)
+	return f.schema, os.WriteFile(f.schema, data, 0o644)
 }
 
-func (l stageLogs) Write(attempt int, stream string, data []byte) error {
-	name := fmt.Sprintf("%s.%d.%s", l.prefix, attempt, stream)
-	return os.WriteFile(filepath.Join(l.dir, name), data, 0o644)
+func (f stageFiles) WriteLog(attempt int, stream string, data []byte) error {
+	name := fmt.Sprintf("%s.%d.%s", f.prefix, attempt, stream)
+	return os.WriteFile(filepath.Join(f.logDir, name), data, 0o644)
 }

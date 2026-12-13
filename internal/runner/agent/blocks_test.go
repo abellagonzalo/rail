@@ -35,7 +35,7 @@ func TestInjectedBlockFollowsThePrompt(t *testing.T) {
 	prof := claudeProfile()
 	prof.InjectSchema = true
 	p := &fakeProcess{steps: []step{exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	run(t, p, request(prof, newLogs()))
+	run(t, p, request(prof, newFiles()))
 	golden(t, "injected", string(p.calls[0].cmd.Stdin))
 }
 
@@ -47,7 +47,7 @@ func TestFreshRepairPromptWithInjection(t *testing.T) {
 		exited(0, "Sure! Here is what I did...\n", ""),
 		exited(0, reply("s", envelope("completed", "", okSummary)), ""),
 	}}
-	run(t, p, request(prof, newLogs()))
+	run(t, p, request(prof, newFiles()))
 	golden(t, "repair-fresh", string(p.calls[1].cmd.Stdin))
 }
 
@@ -56,7 +56,7 @@ func TestResumeRepairPromptQuotesTheExtractedPayload(t *testing.T) {
 		exited(0, reply("s-1", map[string]any{"status": "done", "output": map[string]any{"summary": 3}, "extra": "<&>"}), ""),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
 	}}
-	run(t, p, request(claudeProfile(), newLogs()))
+	run(t, p, request(claudeProfile(), newFiles()))
 	golden(t, "repair-resume", string(p.calls[1].cmd.Stdin))
 }
 
@@ -65,7 +65,7 @@ func TestRepairBlockCutsTheReplyAt8KiB(t *testing.T) {
 	prof := claudeProfile()
 	prof.ResumeCmd = nil
 	p := &fakeProcess{steps: []step{exited(0, long, ""), exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	run(t, p, request(prof, newLogs()))
+	run(t, p, request(prof, newFiles()))
 
 	prompt := string(p.calls[1].cmd.Stdin)
 	quoted := strings.Repeat("é", 4096) + "…[truncated]\n"
