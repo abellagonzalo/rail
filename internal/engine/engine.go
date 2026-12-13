@@ -108,10 +108,10 @@ type listEnd struct {
 type endKind int
 
 const (
-	endDone    endKind = iota // every stage completed or was skipped
-	endControl                // a control stage fired (or the loop was aborted by one)
-	endStop                   // a stage ended needs-human or error
-	endHalt                   // an interrupt (§5.7) or a store error (§5.8) stopped the work
+	endDone        endKind = iota // every stage completed or was skipped
+	endControl                    // a control stage fired (or the loop was aborted by one)
+	endStop                       // a stage ended needs-human or error
+	endWorkStopped                // an interrupt (§5.7) or a store error (§5.8) stopped the work
 )
 
 // Run executes the pipeline: its top-level stages, then its hooks (§5).
@@ -200,12 +200,12 @@ func Run(ctx context.Context, cfg Config, ports Ports) Outcome {
 // whatever the stage's result (§5.7, §5.8).
 func (r *run) runList(ctx context.Context, stages []pipeline.Stage, sc placement) listEnd {
 	for _, st := range stages {
-		if r.halted() {
-			return listEnd{kind: endHalt}
+		if r.workStopped() {
+			return listEnd{kind: endWorkStopped}
 		}
 		res, action, ran := r.runStage(ctx, st, sc)
-		if !ran || r.halted() {
-			return listEnd{kind: endHalt}
+		if !ran || r.workStopped() {
+			return listEnd{kind: endWorkStopped}
 		}
 		if action != "" {
 			return listEnd{kind: endControl, action: action, message: res.Message}
@@ -223,8 +223,8 @@ func (r *run) runHook(ctx context.Context, h *pipeline.Hook, name, level string,
 	if h == nil || len(h.Stages) == 0 {
 		return listEnd{kind: endDone}
 	}
-	if r.halted() { // skipped, so not triggered (§5.7, §5.8)
-		return listEnd{kind: endHalt}
+	if r.workStopped() { // skipped, so not triggered (§5.7, §5.8)
+		return listEnd{kind: endWorkStopped}
 	}
 	r.emitHookTriggered(level, name, sc, triggerID)
 	return r.runList(ctx, h.Stages, placement{iteration: sc.iteration, hook: name})
@@ -631,8 +631,9 @@ func iterationValue(sc placement) any {
 	return sc.iteration
 }
 
-// finish writes the run's final state and run_finished. A store error in
-// these last writes still fails the run, unless it was interrupted (§5.8).
+// finish writes the run's final state and run_finished. A failed final
+// state write still fails the run, unless it was interrupted; losing only
+// run_finished does not change the outcome state.json recorded (§5.8).
 func (r *run) finish(status string) Outcome {
 	finishedAt := r.ports.Clock.Now()
 	fin := FormatTime(finishedAt)
@@ -654,63 +655,7 @@ func (r *run) finish(status string) Outcome {
 		Field{"status", status}, Field{"exit_code", code},
 		Field{"duration_ms", durationMS(r.cfg.StartedAt, finishedAt)},
 	)
-	if r.storeError() != nil && status != RunInterrupted {
-		status, code = RunFailed, exitCodes[RunFailed]
-	}
 	return Outcome{Status: status, ExitCode: code}
-}
-
-// Store errors (§5.8). Every write is attempted; the first error is kept,
-// and each later write that succeeds repairs what was lost before it.
-
-// save writes the whole run state and reports whether the store accepted it.
-func (r *run) save() bool {
-	err := r.ports.Store.SaveState(r.state)
-	if err != nil {
-		r.mu.Lock()
-		r.noteStoreErrorLocked(err)
-		r.mu.Unlock()
-	}
-	return err == nil
-}
-
-func (r *run) emit(ts time.Time, typ string, fields ...Field) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.emitLocked(ts, typ, fields...)
-}
-
-// emitLocked appends an event. A lost event still uses up its seq.
-func (r *run) emitLocked(ts time.Time, typ string, fields ...Field) {
-	r.seq++
-	if err := r.ports.Store.AppendEvent(Event{Seq: r.seq, TS: ts, Type: typ, Fields: fields}); err != nil {
-		r.noteStoreErrorLocked(err)
-	}
-}
-
-func (r *run) noteStoreErrorLocked(err error) {
-	if r.storeErr == nil {
-		r.storeErr = err
-	}
-}
-
-// storeError is the first store error, or nil.
-func (r *run) storeError() error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.storeErr
-}
-
-// halted reports whether the work must stop: an interrupt or a store error
-// was received (§5.7, §5.8).
-func (r *run) halted() bool { return r.isInterrupted() || r.storeError() != nil }
-
-func storeErrorMessage(err error) string { return "store error: " + err.Error() }
-
-// storeErrorResult is the result of a loop a store error ended.
-func storeErrorResult(err error) Result {
-	reason := ReasonStoreError
-	return Result{Status: StatusError, Message: storeErrorMessage(err), Reason: &reason}
 }
 
 // resolveCwd applies §3.2: default to the start directory; relative paths

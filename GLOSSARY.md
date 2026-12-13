@@ -63,7 +63,7 @@ A failure the agent's CLI reports in its own structured output (a refusal, a tur
 The stage result that caused a hook to run, together with the id of the stage that produced it: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included). Only `on_error` and `on_needs_human` hooks see it; a `finally` hook never does.
 
 **Reason**:
-Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, or the run was interrupted. Empty on every result that is not an error.
+Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, the run was interrupted, or a store error ended the loop. Empty on every result that is not an error.
 
 **Abort**:
 A deliberate stop fired by a control stage: it skips every `on_error` hook, runs the `finally` hooks, and ends the run as failed.

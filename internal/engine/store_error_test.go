@@ -300,3 +300,22 @@ func TestStoreErrorThenInterruptExits130(t *testing.T) {
 	))
 	assertEqual(t, "summary", r.ran("summary").Run, "interrupted: interrupted by SIGINT")
 }
+
+func TestLosingOnlyRunFinishedKeepsTheRecordedOutcome(t *testing.T) {
+	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil)}}
+	out, h := runFlaky(t, demo(shellStage("a", "true")), r, failEvent(engine.EventRunFinished, ""))
+
+	expectOutcome(t, out, engine.RunCompleted, 0)
+	st := finalState(t, h)
+	assertEqual(t, "final state", compact(t, []any{st["status"], st["exit_code"]}), `["completed",0]`)
+}
+
+func TestFailedFinalStateWriteFailsTheRun(t *testing.T) {
+	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil)}}
+	// Writes: 1 state, 2 run_started, 3 state, 4 stage_started, 5 state,
+	// 6 stage_finished, 7 the final state.
+	out, h := runFlaky(t, demo(shellStage("a", "true")), r, failWrites(7, 7))
+
+	expectOutcome(t, out, engine.RunFailed, 1)
+	assertEqual(t, "trace", trace(t, h), lines("a completed", "run failed 1"))
+}
