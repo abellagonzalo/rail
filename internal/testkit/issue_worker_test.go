@@ -72,3 +72,18 @@ func TestReferencePipelineIsAppendixA(t *testing.T) {
 		t.Error("testdata/issue-worker/pipeline.yaml differs from spec Appendix A")
 	}
 }
+
+// TestReferencePipelineRunHasNoTemplates keeps the reference pipeline
+// showing the safe pattern (spec §4.6): every templated value reaches the
+// shell through env and "$NAME", never pasted into run.
+func TestReferencePipelineRunHasNoTemplates(t *testing.T) {
+	fixture, err := os.ReadFile(filepath.Join(testkit.ModuleRoot(t), "testdata", "issue-worker", "pipeline.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(string(fixture), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "run:") && strings.Contains(line, "${{") {
+			t.Errorf("pipeline.yaml:%d: run pastes a template into the shell: %s", i+1, strings.TrimSpace(line))
+		}
+	}
+}

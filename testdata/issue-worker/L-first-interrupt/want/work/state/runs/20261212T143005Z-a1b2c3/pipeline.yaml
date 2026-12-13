@@ -25,7 +25,9 @@ agents:
 stages:
   - id: setup
     type: deterministic
-    run: mkdir -p "${{ inputs.worktree_root }}"
+    env:
+      ROOT: "${{ inputs.worktree_root }}"
+    run: mkdir -p "$ROOT"
 
   - id: process_queue
     type: loop
@@ -33,7 +35,9 @@ stages:
     stages:
       - id: pick_issue
         type: deterministic
-        run: pick-next-issue "${{ inputs.queue_file }}"
+        env:
+          QUEUE: "${{ inputs.queue_file }}"
+        run: pick-next-issue "$QUEUE"
         parse_json: always
 
       - id: stop_if_empty
@@ -44,7 +48,10 @@ stages:
 
       - id: create_worktree
         type: deterministic
-        run: create-worktree "${{ inputs.worktree_root }}" "${{ stages.pick_issue.output.number }}"
+        env:
+          ROOT: "${{ inputs.worktree_root }}"
+          N: "${{ stages.pick_issue.output.number }}"
+        run: create-worktree "$ROOT" "$N"
         parse_json: always
 
       - id: implement
@@ -81,8 +88,10 @@ stages:
           type: deterministic
           if: '"pick_issue" in stages'
           env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail needs a human on ${{ trigger.stage_id }}: ${{ trigger.message }}"
-          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
+          run: comment-issue "$REPO" "$N" "$TEXT"
 
     on_error:
       then: next_iteration
@@ -91,8 +100,10 @@ stages:
           type: deterministic
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
           env:
+            REPO: "${{ inputs.repo }}"
+            N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
-          run: comment-issue "${{ inputs.repo }}" "${{ stages.pick_issue.output.number }}" "$TEXT"
+          run: comment-issue "$REPO" "$N" "$TEXT"
         - id: stop_on_systemic
           type: control
           if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
@@ -104,7 +115,9 @@ stages:
         - id: remove_worktree
           type: deterministic
           if: '"create_worktree" in stages && stages.create_worktree.status == "completed"'
-          run: remove-worktree "${{ stages.create_worktree.output.path }}"
+          env:
+            WT: "${{ stages.create_worktree.output.path }}"
+          run: remove-worktree "$WT"
 
   - id: cap_reached
     type: control
