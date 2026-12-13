@@ -225,7 +225,7 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 		Clock:      seams.clock,
 		Interrupts: interrupts,
 	})
-	if out.NotStarted { // interrupted before run_started: no state directory (§5.7)
+	if out.NotStarted { // interrupted before run_started: no run directory (§5.7)
 		if err := st.Remove(); err != nil {
 			fmt.Fprintf(stdio.Err, "rail: cannot remove run directory: %v\n", err)
 		}

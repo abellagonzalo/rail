@@ -34,7 +34,7 @@ A named value the pipeline declares and the person starting a run supplies, from
 _Avoid_: Variable, var, parameter
 
 **Run**:
-One execution of a pipeline, identified by a run id, with its own state directory.
+One execution of a pipeline, identified by a run id, with its own run directory under the state directory.
 _Avoid_: Execution, job
 
 **Iteration**:
@@ -89,6 +89,14 @@ A check of the form `"<id>" in stages` that asks whether a stage has run, making
 _Avoid_: Null check (`?.` and `??` guard only against null, not against a stage that never ran)
 
 ## Records
+
+**State directory**:
+The directory (`--state-dir`, `.rail` by default) that holds every run's records under `runs/`. Shared by all runs; rail creates it when missing and never removes it.
+_Avoid_: Run directory (that is one run's own directory inside it)
+
+**Run directory**:
+One run's own directory, `<state-dir>/runs/<run_id>/`, holding its run state, event log, pipeline copy, schemas and logs.
+_Avoid_: State directory (that is the parent shared by all runs)
 
 **Run state**:
 The persisted record of one run: its inputs, status and every stage result in the order they happened, including each iteration's results, trigger and exit. Never holds the environment.
