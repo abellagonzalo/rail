@@ -71,6 +71,33 @@ func TestSpawnFailsToStartWhenCwdIsAFile(t *testing.T) {
 	}
 }
 
+func TestSpawnFailsToStartWhenCwdCannotBeEntered(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the permission bits")
+	}
+	dir := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(dir, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	c := sh("true")
+	c.Cwd = dir
+	_, err := proc.New(time.Second).Spawn(context.Background(), c)
+	if want := "cwd " + dir + ": permission denied"; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+func TestSpawnKeepsStartErrorWhenCwdIsFine(t *testing.T) {
+	for _, cwd := range []string{"", t.TempDir()} {
+		c := runner.Command{Args: []string{"/does/not/exist/cmd"}, Cwd: cwd, Env: pathEnv()}
+		_, err := proc.New(time.Second).Spawn(context.Background(), c)
+		if want := "fork/exec /does/not/exist/cmd: no such file or directory"; err == nil || err.Error() != want {
+			t.Errorf("cwd %q: err = %v, want the exec error unchanged", cwd, err)
+		}
+	}
+}
+
 // waitFor polls until the file exists.
 func waitFor(t *testing.T, path string) {
 	t.Helper()
