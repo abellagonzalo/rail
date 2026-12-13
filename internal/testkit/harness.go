@@ -1,4 +1,4 @@
-// Package testkit holds the black-box golden harness (spec §11.1); the
+// Package testkit holds the black-box golden harness (spec §11.5); the
 // helper programs of §11.3 live under cmd/ and are put first on PATH.
 //
 // Test packages blank-import it so that `go test ./... -update` is accepted

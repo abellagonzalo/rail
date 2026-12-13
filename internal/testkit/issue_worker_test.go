@@ -10,7 +10,7 @@ import (
 )
 
 // TestIssueWorkerMatrix runs the issue-worker acceptance matrix (spec
-// §11.5): every case directory under testdata/issue-worker runs the
+// §11.6): every case directory under testdata/issue-worker runs the
 // reference pipeline (or, for K, its 2s-timeout variant) as a black box.
 func TestIssueWorkerMatrix(t *testing.T) {
 	root := filepath.Join(testkit.ModuleRoot(t), "testdata", "issue-worker")
