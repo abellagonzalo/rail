@@ -80,13 +80,11 @@ func (s *Store) Dir() string { return s.dir }
 func (s *Store) Close() error { return s.events.Close() }
 
 // Remove closes the event log and deletes the run directory, for a run
-// that did not start (§5.7). The state dir and runs/ are kept.
+// that did not start (§5.7). The state dir and runs/ are kept. It fails
+// only if the directory could not be removed.
 func (s *Store) Remove() error {
-	closeErr := s.Close()
-	if err := os.RemoveAll(s.dir); err != nil {
-		return err
-	}
-	return closeErr
+	_ = s.Close() // the log is deleted with the directory
+	return os.RemoveAll(s.dir)
 }
 
 // SaveState writes state.json atomically: a temp file, then a rename. An
