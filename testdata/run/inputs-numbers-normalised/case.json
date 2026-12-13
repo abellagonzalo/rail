@@ -1,0 +1,4 @@
+{"args": ["run", "pipeline.yaml",
+  "--input-file", "inputs.json",
+  "--input", "n:=1.0",
+  "--input", "big:=12345678901234567890"]}

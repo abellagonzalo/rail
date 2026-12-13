@@ -1,0 +1,15 @@
+version: 1
+name: inputs-numbers-normalised
+inputs:
+  n:
+    required: true
+  big:
+    required: true
+  from_file:
+    required: true
+  from_default:
+    default: 3.0
+stages:
+  - id: show
+    type: deterministic
+    run: echo '${{ inputs }}'
