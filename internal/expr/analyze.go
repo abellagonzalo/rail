@@ -61,15 +61,6 @@ func Analyze(src string) (*Analysis, error) {
 	return a, nil
 }
 
-// Refs lists every context reference in src, in source order.
-func Refs(src string) ([]Ref, error) {
-	a, err := Analyze(src)
-	if err != nil {
-		return nil, err
-	}
-	return a.Refs, nil
-}
-
 func isAnd(n ast.Node) (*ast.BinaryNode, bool) {
 	b, ok := n.(*ast.BinaryNode)
 	return b, ok && (b.Operator == "&&" || b.Operator == "and")
