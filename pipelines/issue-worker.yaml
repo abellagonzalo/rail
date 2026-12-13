@@ -79,15 +79,13 @@ stages:
         cwd: "${{ stages.create_worktree.output.path }}"
         timeout: 45m
         prompt: |
-          You are working on issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }}:
-          ${{ stages.pick_issue.output.title }}
+          /mattpocock-skills:implement issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }}: ${{ stages.pick_issue.output.title }}
 
           Your working directory is a fresh git worktree on branch rail/issue-${{ stages.pick_issue.output.number }}, cut from origin/main.
-
-          1. Read the full issue and its comments: `gh api repos/${{ inputs.repo }}/issues/${{ stages.pick_issue.output.number }}` and `.../comments`. Follow CLAUDE.md and the docs it points to (GLOSSARY.md, docs/adr/, docs/spec/v1.md).
-          2. Implement the issue test-first.
-          3. Make sure `go vet ./...` and `go test ./...` pass and `gofmt -l .` prints nothing.
-          4. Commit your work on the current branch. Do not push and do not open a pull request.
+          Read the issue and its comments with `gh api repos/${{ inputs.repo }}/issues/${{ stages.pick_issue.output.number }}` and `.../comments`. Follow CLAUDE.md and the docs it points to (GLOSSARY.md, docs/adr/, docs/spec/v1.md).
+          No one is watching this session: do not stop to ask or agree on anything; choose the seams yourself, and use the needs-human reply below only for a decision only the maintainer can make.
+          For the review step, use the `mattpocock-skills:code-review` skill against origin/main.
+          Before committing, make sure `go vet ./...` and `go test ./...` pass and `gofmt -l .` prints nothing. Do not push and do not open a pull request.
 
           Reply "completed" with output set to {"summary": "<what changed, in a few sentences>"}.
           Reply "needs-human" with the question in "message" if the issue is ambiguous or needs a decision only the maintainer can make.
