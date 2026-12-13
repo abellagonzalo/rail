@@ -24,6 +24,9 @@ import (
 // stdout/stderr EOF after the group leader exits.
 const DefaultGrace = 10 * time.Second
 
+// xOK is access(2)'s X_OK: for a directory, permission to search it.
+const xOK = 0x1
+
 // Proc is the real runner.Process.
 type Proc struct {
 	grace time.Duration
@@ -37,9 +40,6 @@ func New(grace time.Duration) Proc { return Proc{grace: grace} }
 
 // Spawn implements runner.Process.
 func (p Proc) Spawn(ctx context.Context, cmd runner.Command) (runner.ProcResult, error) {
-	if err := checkCwd(cmd.Cwd); err != nil {
-		return runner.ProcResult{}, err
-	}
 	c := exec.Command(cmd.Args[0], cmd.Args[1:]...)
 	c.Dir = cmd.Cwd
 	c.Env = cmd.Env
@@ -65,6 +65,9 @@ func (p Proc) Spawn(ctx context.Context, cmd runner.Command) (runner.ProcResult,
 	if err != nil {
 		outR.Close()
 		errR.Close()
+		if cwdErr := checkCwd(cmd.Cwd); cwdErr != nil {
+			return runner.ProcResult{}, cwdErr
+		}
 		return runner.ProcResult{}, err
 	}
 
@@ -111,8 +114,10 @@ wait:
 	return res, nil
 }
 
-// checkCwd reports a cwd the subprocess cannot start in, naming it: a failed
-// chdir would otherwise surface as the exec of the command failing.
+// checkCwd reports a cwd the subprocess cannot start in, naming it: the
+// directory must exist, be a directory and be searchable. Spawn calls it
+// after Start fails, because with Setpgid a failed chdir in the child
+// surfaces as the exec of the command failing (fork/exec <sh>: ...).
 func checkCwd(dir string) error {
 	if dir == "" {
 		return nil
@@ -127,6 +132,9 @@ func checkCwd(dir string) error {
 	}
 	if !fi.IsDir() {
 		return fmt.Errorf("cwd %s: %w", dir, syscall.ENOTDIR)
+	}
+	if err := syscall.Access(dir, xOK); err != nil {
+		return fmt.Errorf("cwd %s: %w", dir, err)
 	}
 	return nil
 }
