@@ -35,7 +35,16 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    `rail/issue-<n>` branches whose PR has merged: those whose remote branch is
    gone, and those whose tip is the head of a merged PR, which catches the PRs
    merged earlier in the same run.
-6. The outcome is appended to `.rail/notifications.log`.
+6. Then `update-main` fast-forwards the local `main` branch of the checkout
+   the run was started from to `origin/main`, so the next run's pipeline and
+   helpers, and the human, see what this run merged. With `main` checked out
+   it runs `git merge --ff-only`, only on a clean tree; with another branch
+   checked out it moves the `main` ref alone, leaving the working tree as is.
+   Uncommitted changes, a diverged `main` or a failed fetch leave `main` as is
+   with a warning; the run never fails on it. PRs whose auto-merge is still
+   waiting on checks are not waited for. The `rail` binary is not rebuilt:
+   `go install ./cmd/rail` again to pick up changes to rail itself.
+7. The outcome is appended to `.rail/notifications.log`.
 
 ## Merging
 

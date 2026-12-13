@@ -7,7 +7,8 @@
 # issue and stops it for a human if it is not ready (open questions, stale,
 # already done, superseded, blocked, already in flight), then an implement
 # session resumed from it, then a PR from the same session, with GitHub auto-merge (squash) turned on; then the same session
-# proposes follow-up issues for what it left out, filed for triage. See
+# proposes follow-up issues for what it left out, filed for triage. At the
+# end of every run, the local main branch is fast-forwarded to origin/main. See
 # scripts/rail/README.md.
 #
 # Every templated value reaches the shell through `env`, never pasted into
@@ -247,6 +248,9 @@ finally:
       env:
         REPO: "${{ inputs.repo }}"
       run: ./scripts/rail/prune-merged-branches "$REPO"
+    - id: update_main
+      type: deterministic
+      run: ./scripts/rail/update-main
     - id: summary
       type: deterministic
       env:
