@@ -17,7 +17,7 @@ type Store interface {
 	SaveState(State) error
 	AppendEvent(Event) error
 	// StageFiles returns the sink for the files one stage leaves in the
-	// run directory: its logs (§8.2) and its merged schema (§6.1).
+	// run directory: its logs (§8.2) and the schema it gives the agent CLI (§6.1).
 	StageFiles(iteration int, stageID string) StageFiles
 }
 
@@ -26,7 +26,7 @@ type StageFiles interface {
 	// WriteLog stores one log stream ("prompt", "stdout" or "stderr") of
 	// one attempt.
 	WriteLog(attempt int, stream string, data []byte) error
-	// WriteSchema stores an agent stage's merged schema as
+	// WriteSchema stores the schema an agent stage gives its CLI (the base envelope schema, §6.2) as
 	// schemas/<stage_id>.json and returns that file's path (§6.1).
 	WriteSchema(data []byte) (path string, err error)
 }

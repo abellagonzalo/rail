@@ -1,6 +1,6 @@
 // Command claude is a test mock of `claude -p --output-format json`
-// (spec §11.3). Each call pops the first line of the file $MOCK_PLAN, the
-// behaviour, and appends {"behaviour","resume","cwd","prompt"} as one JSON
+// (spec §11.3). Each call pops the first line of the file $MOCK_PLAN, a
+// behaviour and, for `completed`, the output keys to fill, and appends {"behaviour","resume","cwd","prompt"} as one JSON
 // line to $MOCK_CALLS. The prompt is read from stdin.
 package main
 
@@ -25,14 +25,19 @@ type call struct {
 }
 
 func run() int {
-	schema, resume := parseArgs(os.Args[1:])
+	resume := parseArgs(os.Args[1:])
 	prompt, _ := io.ReadAll(os.Stdin)
 	cwd, _ := os.Getwd()
 
-	behaviour, err := pop(os.Getenv("MOCK_PLAN"))
+	line, err := pop(os.Getenv("MOCK_PLAN"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mock claude: %v\n", err)
 		return 99
+	}
+	words := strings.Fields(line)
+	behaviour, keys := "", words
+	if len(words) > 0 {
+		behaviour, keys = words[0], words[1:]
 	}
 	n, err := record(os.Getenv("MOCK_CALLS"), call{Behaviour: behaviour, Resume: resume, Cwd: cwd, Prompt: string(prompt)})
 	if err != nil {
@@ -50,7 +55,7 @@ func run() int {
 	}
 	switch behaviour {
 	case "completed":
-		result(envelope("completed", "mock completed", requiredOutput(schema)))
+		result(envelope("completed", "mock completed", mockOutput(keys)))
 	case "needs-human":
 		result(envelope("needs-human", "Which retry policy should be used?", map[string]any{}))
 	case "error":
@@ -78,9 +83,11 @@ func run() int {
 	return 0
 }
 
-// parseArgs reads --json-schema and --resume, each as `--flag value` or
-// `--flag=value`.
-func parseArgs(args []string) (schema map[string]any, resume *string) {
+// parseArgs reads --resume as `--resume value` or `--resume=value`,
+// skipping the value of --json-schema given the same ways. The schema is
+// not enforced: rail sends the base envelope schema (§6.2), which names no
+// output keys.
+func parseArgs(args []string) (resume *string) {
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue := strings.Cut(args[i], "=")
 		if name != "--json-schema" && name != "--resume" {
@@ -90,15 +97,12 @@ func parseArgs(args []string) (schema map[string]any, resume *string) {
 			i++
 			value = args[i]
 		}
-		switch name {
-		case "--json-schema":
-			_ = json.Unmarshal([]byte(value), &schema)
-		case "--resume":
+		if name == "--resume" {
 			v := value
 			resume = &v
 		}
 	}
-	return schema, resume
+	return resume
 }
 
 // pop removes and returns the first line of the plan file.
@@ -144,35 +148,13 @@ func envelope(status, message string, output map[string]any) map[string]any {
 	return map[string]any{"status": status, "message": message, "output": output}
 }
 
-// requiredOutput fills every required property of the schema's output
-// with "mock <key>". The output is that of the completed branch when the
-// schema is an anyOf (§6.2), else the schema's own.
-func requiredOutput(schema map[string]any) map[string]any {
+// mockOutput maps each key to the string "mock <key>".
+func mockOutput(keys []string) map[string]any {
 	out := map[string]any{}
-	output := outputOf(schema)
-	if branches, ok := schema["anyOf"].([]any); ok {
-		for _, b := range branches {
-			branch, _ := b.(map[string]any)
-			props, _ := branch["properties"].(map[string]any)
-			status, _ := props["status"].(map[string]any)
-			if status["const"] == "completed" {
-				output = outputOf(branch)
-			}
-		}
-	}
-	required, _ := output["required"].([]any)
-	for _, k := range required {
-		if key, ok := k.(string); ok {
-			out[key] = "mock " + key
-		}
+	for _, k := range keys {
+		out[k] = "mock " + k
 	}
 	return out
-}
-
-func outputOf(schema map[string]any) map[string]any {
-	props, _ := schema["properties"].(map[string]any)
-	output, _ := props["output"].(map[string]any)
-	return output
 }
 
 func emit(v any) { os.Stdout.Write(marshal(v)) }

@@ -13,10 +13,6 @@
 #
 # Every templated value reaches the shell through `env`, never pasted into
 # `run` (issue #44).
-#
-# The agent stages set no `output_schema`: Claude Code rejects the merged
-# schema rail builds from one (a root `anyOf`, issue #43), so only the base
-# envelope is enforced and the output keys are asked for in the prompts.
 version: 1
 name: issue-worker
 default_agent: claude
@@ -101,6 +97,11 @@ stages:
           Reply "completed" with output set to {"summary": "<one or two sentences on what you checked>"} if it is ready.
           Reply "needs-human" with "message" naming the check that failed and why (e.g. "already done: #57 added this to GLOSSARY.md") if it is not.
           Reply "error" with the reason in "message" if you cannot run the check.
+        output_schema:
+          type: object
+          properties:
+            summary: { type: string }
+          required: [summary]
 
       - id: implement
         type: agent
@@ -118,6 +119,11 @@ stages:
           Reply "completed" with output set to {"summary": "<what changed, in a few sentences>"}.
           Reply "needs-human" with the question in "message" if the work hits a decision only the maintainer can make.
           Reply "error" with the reason in "message" if you cannot make it work.
+        output_schema:
+          type: object
+          properties:
+            summary: { type: string }
+          required: [summary]
 
       - id: open_pr
         type: agent
@@ -131,6 +137,11 @@ stages:
           2. Create the pull request against main with the REST API (`gh pr` is not available): `gh api repos/${{ inputs.repo }}/pulls -f title=... -f head=rail/issue-${{ stages.pick_issue.output.number }} -f base=main -f body=...`. Write the body to a file first. It explains what changed and how it was tested, and ends with the line `Closes #${{ stages.pick_issue.output.number }}`.
 
           Reply "completed" with output set to {"pr_url": "<the pull request's html_url>"}.
+        output_schema:
+          type: object
+          properties:
+            pr_url: { type: string }
+          required: [pr_url]
 
       - id: mark_in_review
         type: deterministic
@@ -163,6 +174,18 @@ stages:
           Each item has a short title and a body that stands on its own for someone who has not seen this session: what you saw, where (file and line), and why it matters.
 
           Reply "completed" with output set to {"followups": [{"title": "...", "body": "..."}]}.
+        output_schema:
+          type: object
+          properties:
+            followups:
+              type: array
+              items:
+                type: object
+                properties:
+                  title: { type: string }
+                  body: { type: string }
+                required: [title, body]
+          required: [followups]
 
       - id: file_followups
         type: deterministic
