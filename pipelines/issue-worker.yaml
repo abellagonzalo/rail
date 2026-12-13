@@ -178,7 +178,9 @@ finally:
   stages:
     - id: prune_merged_branches
       type: deterministic
-      run: ./scripts/rail/prune-merged-branches
+      env:
+        REPO: "${{ inputs.repo }}"
+      run: ./scripts/rail/prune-merged-branches "$REPO"
     - id: summary
       type: deterministic
       env:

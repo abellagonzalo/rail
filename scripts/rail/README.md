@@ -20,7 +20,9 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    a fatal pattern, a CLI error or a failing `pick_issue`/`create_worktree`
    aborts the run.
 5. At the end of every run, `prune-merged-branches` deletes the local
-   `rail/issue-<n>` branches whose PR has merged.
+   `rail/issue-<n>` branches whose PR has merged: those whose remote branch is
+   gone, and those whose tip is the head of a merged PR, which catches the PRs
+   merged earlier in the same run.
 6. The outcome is appended to `.rail/notifications.log`.
 
 ## Merging
@@ -32,8 +34,10 @@ required and the PR merges straight away, unreviewed. Require a CI check on
 
 It needs two repository settings: "Allow auto-merge" and "Automatically delete
 head branches" (`allow_auto_merge` and `delete_branch_on_merge`). The second
-removes the remote branch on merge, which is what `prune-merged-branches` looks
-for.
+removes the remote branch on merge, a moment after the merge itself. A
+branch whose remote is gone is pruned without asking GitHub; for the others,
+`prune-merged-branches` asks GitHub whether a merged PR has the branch's tip as
+its head, so the same run can prune what it merged.
 
 ## Running it
 
