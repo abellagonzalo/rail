@@ -270,17 +270,20 @@ func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
 
 // repair is the next attempt after an invalid_output one (§6.4): resume the
 // latest session when there is one and the profile can resume, otherwise
-// run cmd afresh with the original prompt.
+// run cmd afresh with the original prompt (which already carries the
+// injected block when injection is on). With injection on, only a resumed
+// session gets the schema lines after the repair block; a fresh prompt
+// already has them in its injected block.
 func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) command {
 	block := RepairBlock(v.errText, v.invalidText)
-	schemaLines := ""
-	if prof.InjectSchema {
-		schemaLines = schemaLinesOf(pretty)
-	}
 	if sessionID != nil && prof.ResumeCmd != nil {
-		return command{resume: *sessionID, prompt: strings.TrimPrefix(block, blockRule) + schemaLines}
+		resumePrompt := strings.TrimPrefix(block, blockRule)
+		if prof.InjectSchema {
+			resumePrompt += schemaLinesOf(pretty)
+		}
+		return command{resume: *sessionID, prompt: resumePrompt}
 	}
-	return command{prompt: joinBlocks(prompt, block) + schemaLines}
+	return command{prompt: joinBlocks(prompt, block)}
 }
 
 // stoppedBetween ends a stage whose timeout elapsed, or that was
