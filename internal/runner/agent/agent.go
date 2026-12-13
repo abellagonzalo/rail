@@ -63,11 +63,11 @@ func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
 	return out, nil
 }
 
-// invocation is what the next attempt runs: resume_cmd resuming session
-// resume when that is set, cmd otherwise.
+// invocation is what the next attempt runs: resume_cmd resuming the session
+// whose ID is session when that is set, cmd otherwise.
 type invocation struct {
-	resume string
-	prompt string
+	session string
+	prompt  string
 }
 
 // verdict is how the checks of §6.3 decided one attempt.
@@ -109,7 +109,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	if prof.InjectSchema {
 		prompt = joinBlocks(prompt, InjectedBlock(pretty))
 	}
-	inv := invocation{resume: req.Agent.ResumeSession, prompt: prompt}
+	inv := invocation{session: req.Agent.ResumeSession, prompt: prompt}
 	var (
 		out       engine.StageResult
 		sessionID *string
@@ -118,7 +118,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		if n > 0 && ctx.Err() != nil { // between attempts (§5.7)
 			return stoppedBetween(out, ctx.Err(), req.Timeout)
 		}
-		resumed := inv.resume != ""
+		resumed := inv.session != ""
 		res, err := r.spawn(ctx, prof, req, inv, compact, schemaFile)
 		if err != nil {
 			out.Result = runner.ErrorResult(engine.ReasonExitCode, "cannot start: "+err.Error())
@@ -168,10 +168,10 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 
 func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Request, inv invocation, schema, schemaFile string) (runner.ProcResult, error) {
 	args := prof.Cmd
-	if inv.resume != "" {
+	if inv.session != "" {
 		args = prof.ResumeCmd
 	}
-	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": inv.resume}
+	values := map[string]string{"schema": schema, "schema_file": schemaFile, "session_id": inv.session}
 	var stdin []byte
 	if prof.PromptVia == pipeline.PromptViaStdin {
 		stdin = []byte(inv.prompt)
@@ -281,7 +281,7 @@ func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v v
 		if prof.InjectSchema {
 			resumePrompt += schemaLinesOf(pretty)
 		}
-		return invocation{resume: *sessionID, prompt: resumePrompt}
+		return invocation{session: *sessionID, prompt: resumePrompt}
 	}
 	return invocation{prompt: joinBlocks(prompt, block)}
 }
