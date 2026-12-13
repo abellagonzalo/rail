@@ -202,6 +202,10 @@ func RunCase(t *testing.T, caseDir string) {
 		if err := writeTree(wantDir, got); err != nil {
 			t.Fatal(err)
 		}
+		// New goldens are untracked until committed; only remind.
+		if untracked, _, err := untrackedFiles(wantDir); err == nil && len(untracked) > 0 {
+			t.Logf("goldens not tracked by git (git add them): %s", strings.Join(untracked, ", "))
+		}
 		return
 	}
 	want := map[string]string{}
@@ -211,7 +215,26 @@ func RunCase(t *testing.T, caseDir string) {
 	if err := readTree(wantDir, "", want); err != nil {
 		t.Fatalf("reading goldens (run with -update to create them): %v", err)
 	}
+	checkTracked(t, wantDir)
 	compare(t, got, want)
+}
+
+// checkTracked fails the test for every golden under wantDir that git does
+// not track: it passes here but is missing from a fresh checkout. It checks
+// nothing outside a git work tree or without git.
+func checkTracked(t *testing.T, wantDir string) {
+	t.Helper()
+	untracked, inGit, err := untrackedFiles(wantDir)
+	if err != nil {
+		t.Fatalf("checking goldens are tracked by git: %v", err)
+	}
+	if !inGit {
+		t.Log("not in a git work tree (or no git): not checking goldens are tracked")
+		return
+	}
+	for _, f := range untracked {
+		t.Errorf("golden want/%s is not tracked by git (untracked or ignored): git add it, or fix the ignore rule", f)
+	}
 }
 
 // sendSignals sends each signal to the process group pgid once its file
