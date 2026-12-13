@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 9,
+      "code": "unknown-root",
+      "path": "stages[0].if",
+      "message": "unknown root \"yes\" (allowed: inputs, env, run, loop, stages, trigger)"
+    }
+  ]
+}

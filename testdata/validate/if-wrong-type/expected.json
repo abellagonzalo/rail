@@ -1,0 +1,21 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 9,
+      "code": "wrong-type",
+      "path": "stages[0].if",
+      "message": "if must be a string"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 10,
+      "column": 9,
+      "code": "wrong-type",
+      "path": "stages[1].if",
+      "message": "if must be a string"
+    }
+  ]
+}

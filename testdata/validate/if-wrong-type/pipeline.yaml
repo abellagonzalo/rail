@@ -1,0 +1,11 @@
+version: 1
+name: demo
+stages:
+  - id: a
+    type: deterministic
+    if: 3
+    run: echo
+  - id: b
+    type: deterministic
+    if: [1]
+    run: echo
