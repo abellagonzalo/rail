@@ -44,7 +44,18 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    with a warning; the run never fails on it. PRs whose auto-merge is still
    waiting on checks are not waited for. The `rail` binary is not rebuilt:
    `go install ./cmd/rail` again to pick up changes to rail itself.
-7. The outcome is appended to `.rail/notifications.log`.
+7. `summary` appends one line to `.rail/notifications.log`:
+   `issue-worker <status>: <parts>`, the parts joined with `; `. They are the
+   run's message, if any (a failed or aborted run), then one outcome per issue
+   handled, in order: `#<n> → <pr_url>` once its PR is open, `#<n> needs-info`
+   (step 3), or `#<n> error (<stage>: <reason>)` (step 4); an issue whose PR
+   opened before a later stage failed has both. Follow-up filing failures add
+   no line. A completed run that handled no issue says
+   `issue-worker completed: no ready-for-agent issues`. Each iteration appends
+   its outcome with `record-outcome` to `.rail/outcomes.log`, which `setup`
+   empties first, so an earlier run's outcomes never show up; a line that
+   cannot be written is dropped with a warning and never fails the iteration.
+   `summarize-outcomes` builds the line from that file.
 
 ## Merging
 
@@ -68,7 +79,7 @@ access), `git` and `jq` on `PATH`:
 ```sh
 go install ./cmd/rail                      # or any build of this repo
 rail validate pipelines/issue-worker.yaml
-rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root
+rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root, outcomes_file
 rail status <run_id>
 ```
 

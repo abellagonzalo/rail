@@ -1,0 +1,11 @@
+#!/bin/sh
+# record-outcome <file> <line>
+# Appends <line> to the run's outcomes file <file>, read back by
+# summarize-outcomes. Never fails: a line that cannot be written is reported on
+# stderr and dropped, so recording an outcome never fails the iteration.
+set -u
+file=$1 line=$2
+if ! { mkdir -p "$(dirname "$file")" && printf '%s\n' "$line" >>"$file"; } 2>/dev/null; then
+  printf 'record-outcome: cannot append to %s: %s\n' "$file" "$line" >&2
+fi
+exit 0
