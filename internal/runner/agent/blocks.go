@@ -20,8 +20,8 @@ func InjectedBlock(schema string) string {
 		`Set "status" to "completed" when the task is done, "needs-human" when you cannot continue without a person, or "error" when the task failed. Put a one-line summary in "message".` + "\n"
 }
 
-// schemaLinesOf is the injected block's schema lines, which also follow a
-// repair block when injection is on (§6.4).
+// schemaLinesOf is the injected block's schema lines, which also follow the
+// repair block of a resume repair when injection is on (§6.4).
 func schemaLinesOf(schema string) string {
 	return schemaIntro + schema + "\n"
 }

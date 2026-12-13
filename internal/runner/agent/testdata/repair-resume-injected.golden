@@ -1,0 +1,63 @@
+The previous reply to this task was invalid.
+Error:
+/: missing properties 'message', 'output'
+/status: value must be one of 'completed', 'needs-human', 'error'
+Previous reply:
+{"status":"done"}
+Reply again with a single JSON object and nothing else that fixes the error.
+It must validate against this JSON Schema:
+{
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "output": {
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "type": "object"
+        },
+        "status": {
+          "const": "completed"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "output"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "output": {
+          "type": "object"
+        },
+        "status": {
+          "enum": [
+            "needs-human",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "output"
+      ],
+      "type": "object"
+    }
+  ]
+}

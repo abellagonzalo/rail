@@ -48,7 +48,25 @@ func TestFreshRepairPromptWithInjection(t *testing.T) {
 		exited(0, reply("s", envelope("completed", "", okSummary)), ""),
 	}}
 	run(t, p, request(prof, newFiles()))
-	golden(t, "repair-fresh", string(p.calls[1].cmd.Stdin))
+	prompt := string(p.calls[1].cmd.Stdin)
+	golden(t, "repair-fresh", prompt)
+	if n := strings.Count(prompt, "It must validate against this JSON Schema:"); n != 1 {
+		t.Errorf("fresh repair prompt has the schema %d times, want once", n)
+	}
+	if !strings.HasSuffix(prompt, "Reply again with a single JSON object and nothing else that fixes the error.\n") {
+		t.Errorf("fresh repair prompt does not end with the repair block:\n%s", prompt)
+	}
+}
+
+func TestResumeRepairPromptWithInjection(t *testing.T) {
+	prof := claudeProfile()
+	prof.InjectSchema = true
+	p := &fakeProcess{steps: []step{
+		exited(0, reply("s-1", map[string]any{"status": "done"}), ""),
+		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
+	}}
+	run(t, p, request(prof, newFiles()))
+	golden(t, "repair-resume-injected", string(p.calls[1].cmd.Stdin))
 }
 
 func TestResumeRepairPromptQuotesTheExtractedPayload(t *testing.T) {
