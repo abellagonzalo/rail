@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage broken started
+stage broken error (exit_code) in 100ms
+stage notify [on_error] started
+stage notify [on_error] completed in 100ms
+run finished: failed (exit 1) in 600ms

@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -390,5 +391,26 @@ func TestPromptViaArgSubstitutesOncePerArgument(t *testing.T) {
 	c := p.calls[0].cmd
 	if toJSON(t, c.Args) != `["agent","--prompt=use {{schema}} literally","{{unknown}}"]` || len(c.Stdin) != 0 {
 		t.Fatalf("args %q stdin %q", c.Args, c.Stdin)
+	}
+}
+
+// --- start-up failures (§5.1: exit_code also covers "could not be started or prepared")
+
+type failingSchemaLogs struct{ *memLogs }
+
+func (failingSchemaLogs) WriteSchema([]byte) (string, error) {
+	return "", errors.New("disk full")
+}
+
+func TestUnwritableSchemaFileIsExitCodeAndStartsNothing(t *testing.T) {
+	p := &fakeProcess{}
+	res := run(t, p, request(claudeProfile(), failingSchemaLogs{newLogs()}))
+
+	if res.Status != engine.StatusError || reason(res) != engine.ReasonExitCode ||
+		res.Message != "cannot write the schema file: disk full" || res.Output != nil {
+		t.Fatalf("got %+v", res.Result)
+	}
+	if len(p.calls) != 0 {
+		t.Errorf("calls = %d, want none", len(p.calls))
 	}
 }

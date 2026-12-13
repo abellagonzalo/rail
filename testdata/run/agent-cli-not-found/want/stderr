@@ -1,0 +1,6 @@
+run 20261212T143005Z-a1b2c3 started
+stage implement started
+stage implement error (exit_code) in 200ms
+stage notify [on_error] started
+stage notify [on_error] completed in 100ms
+run finished: failed (exit 1) in 700ms

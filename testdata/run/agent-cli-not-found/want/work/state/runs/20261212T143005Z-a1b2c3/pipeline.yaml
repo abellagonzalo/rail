@@ -1,0 +1,15 @@
+version: 1
+name: agent-cli-not-found
+agents:
+  missing:
+    cmd: [rail-test-no-such-agent-cli, "{{prompt}}"]
+stages:
+  - id: implement
+    type: agent
+    agent: missing
+    prompt: hi
+on_error:
+  stages:
+    - id: notify
+      type: deterministic
+      run: 'echo "${{ trigger.stage_id }} (${{ trigger.reason }})"'

@@ -48,8 +48,26 @@ func TestSpawnCapturesStreamsExitCodeCwdAndEnv(t *testing.T) {
 func TestSpawnFailsToStartInMissingDir(t *testing.T) {
 	c := sh("true")
 	c.Cwd = "/does/not/exist"
-	if _, err := proc.New(time.Second).Spawn(context.Background(), c); err == nil {
-		t.Error("expected a start error")
+	_, err := proc.New(time.Second).Spawn(context.Background(), c)
+	if err == nil {
+		t.Fatal("expected a start error")
+	}
+	// The message names the cause, not the shell exec that failed (§5.1).
+	if want := "cwd /does/not/exist: no such file or directory"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
+	}
+}
+
+func TestSpawnFailsToStartWhenCwdIsAFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := sh("true")
+	c.Cwd = file
+	_, err := proc.New(time.Second).Spawn(context.Background(), c)
+	if want := "cwd " + file + ": not a directory"; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }
 

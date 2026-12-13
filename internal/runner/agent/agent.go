@@ -82,6 +82,8 @@ type verdict struct {
 func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult {
 	prof, err := compile(req.Agent)
 	if err != nil {
+		// Unreachable: validation (§9) compiles every selector and fatal
+		// pattern before run_started. Kept as a defensive fallback only.
 		return failure(engine.ReasonCLIError, "invalid agent profile "+req.Agent.Name+": "+err.Error())
 	}
 	merged := runner.MergedSchema(req.OutputSchema)
