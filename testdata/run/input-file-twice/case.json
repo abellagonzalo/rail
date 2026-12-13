@@ -1,0 +1,1 @@
+{"args": ["run", "pipeline.yaml", "--state-dir", "state", "--input-file", "a.json", "--input-file", "b.json", "--input", "stray=1"]}
