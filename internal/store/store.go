@@ -45,6 +45,7 @@ const stateFileName = "state.json"
 type Store struct {
 	dir    string
 	events *os.File
+	closed bool
 }
 
 var _ engine.Store = (*Store)(nil)
@@ -76,8 +77,15 @@ func Create(stateDir, runID string, pipelineFile []byte) (*Store, error) {
 // Dir is the run directory.
 func (s *Store) Dir() string { return s.dir }
 
-// Close closes the event log.
-func (s *Store) Close() error { return s.events.Close() }
+// Close closes the event log. Only the first call closes it; later calls,
+// also after Remove, do nothing and return nil.
+func (s *Store) Close() error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	return s.events.Close()
+}
 
 // Remove closes the event log and deletes the run directory, for a run
 // that did not start (§5.7). The state dir and runs/ are kept. It fails

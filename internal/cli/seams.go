@@ -17,6 +17,8 @@ type seams struct {
 	clock  engine.Clock
 	random string        // run-id suffix
 	grace  time.Duration // both waits of the stop sequence (§7.2)
+	// failRemove makes removing a not-started run's directory fail (§5.7).
+	failRemove bool
 }
 
 var hex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
@@ -42,6 +44,12 @@ func readSeams(env []string) (seams, error) {
 			return s, fmt.Errorf("invalid RAIL_TEST_STOP_GRACE %q: want a positive duration", v)
 		}
 		s.grace = d
+	}
+	if v, ok := vars["RAIL_TEST_FAIL_REMOVE"]; ok {
+		if v != "1" {
+			return s, fmt.Errorf("invalid RAIL_TEST_FAIL_REMOVE %q: want 1", v)
+		}
+		s.failRemove = true
 	}
 	if v, ok := vars["RAIL_TEST_RANDOM"]; ok {
 		if !hex6.MatchString(v) {
