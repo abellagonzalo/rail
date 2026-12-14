@@ -1,6 +1,7 @@
 package runner_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -33,5 +34,12 @@ func TestStoppedTakesTheReasonFromTheLastStepAndCopiesEveryStep(t *testing.T) {
 			out.Stops[1] != (engine.Stop{Step: runner.StepSIGKILL, Cause: c.last}) {
 			t.Errorf("%s: stops %+v", c.last, out.Stops)
 		}
+	}
+}
+
+func TestStartMessageNamesTheCause(t *testing.T) {
+	got := runner.StartMessage(errors.New("cwd /work/missing: no such file or directory"))
+	if want := "cannot start: cwd /work/missing: no such file or directory"; got != want {
+		t.Errorf("message %q, want %q", got, want)
 	}
 }
