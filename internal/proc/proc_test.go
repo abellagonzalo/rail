@@ -72,8 +72,10 @@ func TestSpawnFailsToStartWhenCwdIsAFile(t *testing.T) {
 }
 
 func TestSpawnFailsToStartWhenCwdCannotBeEntered(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores the permission bits")
+	// Root ignores the permission bits, so as root the test runs itself
+	// again as an unprivileged user.
+	if !runUnprivileged(t) {
+		return
 	}
 	dir := filepath.Join(t.TempDir(), "locked")
 	if err := os.Mkdir(dir, 0o600); err != nil {
