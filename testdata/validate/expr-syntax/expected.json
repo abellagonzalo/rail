@@ -4,18 +4,18 @@
     {
       "file": "pipeline.yaml",
       "line": 6,
-      "column": 18,
+      "column": 22,
       "code": "expr-syntax",
       "path": "stages[0].run",
-      "message": "${{ }} does not compile: unexpected token EOF (column 5)"
+      "message": "${{ }} does not compile: unexpected token EOF"
     },
     {
       "file": "pipeline.yaml",
       "line": 7,
-      "column": 9,
+      "column": 13,
       "code": "expr-syntax",
       "path": "stages[0].if",
-      "message": "if does not compile: unexpected token EOF (column 5)"
+      "message": "if does not compile: unexpected token EOF"
     }
   ]
 }

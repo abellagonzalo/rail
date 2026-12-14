@@ -16,6 +16,14 @@
       "code": "invalid-guard",
       "path": "stages[1].if",
       "message": "\"nope\" in stages names no stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 17,
+      "column": 22,
+      "code": "invalid-guard",
+      "path": "on_error.stages[0].run",
+      "message": "\"aa\" in stages names no stage"
     }
   ]
 }

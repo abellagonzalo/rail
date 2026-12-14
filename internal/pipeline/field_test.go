@@ -29,21 +29,28 @@ func TestFieldPositionsPointInsideSingleLineScalars(t *testing.T) {
 		offset int // byte offset in the value
 		want   pipeline.Pos
 		path   string
+		exact  bool // inside the value, not the node's start
 	}{
-		{s.Fields["if"], 5, pipeline.Pos{Line: 11, Column: 14}, "stages[0].if"},
-		{s.Fields["run"], strings.Index(s.Run, "a }}"), pipeline.Pos{Line: 12, Column: 18}, "stages[0].run"},
-		{s.EnvFields["K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K"},
-		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd"},
-		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message"},
-		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if"},
-		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]"},
+		{s.Fields["if"], 5, pipeline.Pos{Line: 11, Column: 14}, "stages[0].if", true},
+		{s.Fields["run"], strings.Index(s.Run, "a }}"), pipeline.Pos{Line: 12, Column: 18}, "stages[0].run", true},
+		{s.EnvFields["K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K", true},
+		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd", false},
+		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message", false},
+		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if", true},
+		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]", true},
 	} {
 		if got := tc.f.At(tc.offset); got != tc.want || tc.f.Path != tc.path {
 			t.Errorf("%s @%d: got %v %s, want %v", tc.path, tc.offset, got, tc.f.Path, tc.want)
 		}
+		if _, exact := tc.f.Exact(tc.offset); exact != tc.exact {
+			t.Errorf("%s @%d: exact = %v, want %v", tc.path, tc.offset, exact, tc.exact)
+		}
 	}
 }
 
+// A template-not-allowed node gets no other error, such as a value check
+// that saw the raw ${{ (timeout). An output_schema that is already an
+// error is not searched for templates, like an unknown field (§9).
 func TestDecodeRejectsTemplatesOutsideTemplatedFields(t *testing.T) {
 	_, errs := pipeline.Decode([]byte(`version: 1
 name: ${{ inputs.n }}
@@ -66,10 +73,8 @@ stages:
 	want := `2:7 template-not-allowed name: ${{ }} is not allowed in name
 5:14 template-not-allowed inputs.n.default: ${{ }} is not allowed in inputs.n.default
 9:15 template-not-allowed agents.c.env.K: ${{ }} is not allowed in agents.c.env.K
-14:14 invalid-duration stages[0].timeout: invalid duration "${{ t }}"
 14:14 template-not-allowed stages[0].timeout: ${{ }} is not allowed in stages[0].timeout
 16:20 invalid-output-schema stages[0].output_schema: output_schema is only allowed with envelope: true
-16:49 template-not-allowed stages[0].output_schema.description: ${{ }} is not allowed in stages[0].output_schema.description
 17:5 unknown-field stages[0].colour: unknown field "colour"`
 	if got := render(errs); got != want {
 		t.Errorf("errors:\n--- got ---\n%s\n--- want ---\n%s", got, want)

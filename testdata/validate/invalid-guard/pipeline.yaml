@@ -10,3 +10,8 @@ stages:
     type: deterministic
     run: echo
     if: 'inputs.k in stages || "nope" in stages'
+on_error:
+  stages:
+    - id: h
+      type: deterministic
+      run: 'echo ${{ "aa" in stages ? stages.a.status : "" }}'

@@ -14,7 +14,8 @@ type Analysis struct {
 	// Tests is every `<x> in stages` membership test, in source order.
 	Tests []MembershipTest
 	// TopGuards are the stage ids X for which `"X" in stages` is a
-	// top-level && conjunct of the whole expression (Guard form (a)).
+	// top-level && conjunct of the whole expression (Guard form (a)); ""
+	// for a conjunct whose left side is not a string literal.
 	TopGuards []string
 }
 
@@ -84,17 +85,19 @@ type guarder struct {
 	tests  []MembershipTest
 }
 
-// guardOf reports whether n is exactly `"X" in stages`, and X.
+// guardOf reports whether n is exactly `<x> in stages`, and the stage id
+// x names: "" when x is not a string literal. Such a guard names no stage
+// and is an invalid-guard, but it still marks the reads its author meant
+// to protect (§9.4).
 func (g *guarder) guardOf(n ast.Node) (string, bool) {
 	b, ok := n.(*ast.BinaryNode)
 	if !ok || b.Operator != "in" || !g.isStages(b.Right) {
 		return "", false
 	}
-	s, ok := b.Left.(*ast.StringNode)
-	if !ok {
-		return "", false
+	if s, ok := b.Left.(*ast.StringNode); ok {
+		return s.Value, true
 	}
-	return s.Value, true
+	return "", true
 }
 
 func (g *guarder) isStages(n ast.Node) bool {
