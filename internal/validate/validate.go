@@ -1,6 +1,7 @@
 // Package validate checks a pipeline file without running anything (spec
-// §9): the structural catalogue, compilation of expressions, selectors and
-// regexes, context references, and the presence model with its Guards.
+// §9). Decoding reports the structural errors; validate adds compilation
+// of expressions, selectors and regexes, the output_schema metaschema
+// check, context references, and the presence model with its Guards.
 package validate
 
 import (

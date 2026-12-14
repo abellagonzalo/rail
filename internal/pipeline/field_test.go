@@ -41,9 +41,18 @@ func TestFieldPositionsPointInsideSingleLineScalars(t *testing.T) {
 		if got := tc.f.At(tc.offset); got != tc.want || tc.f.Path != tc.path {
 			t.Errorf("%s @%d: got %v %s, want %v", tc.path, tc.offset, got, tc.f.Path, tc.want)
 		}
+		// Exact says whether the position is inside the value: not for
+		// the block (cwd) and folded multi-line (message) scalars.
+		wantExact := tc.f.Path != "stages[0].cwd" && tc.f.Path != "stages[1].message"
+		if _, exact := tc.f.Exact(tc.offset); exact != wantExact {
+			t.Errorf("%s @%d: exact = %v, want %v", tc.path, tc.offset, exact, wantExact)
+		}
 	}
 }
 
+// A template-not-allowed node gets no other error, such as a value check
+// that saw the raw ${{ (timeout). An output_schema that is already an
+// error is not searched for templates, like an unknown field (§9).
 func TestDecodeRejectsTemplatesOutsideTemplatedFields(t *testing.T) {
 	_, errs := pipeline.Decode([]byte(`version: 1
 name: ${{ inputs.n }}
@@ -66,10 +75,8 @@ stages:
 	want := `2:7 template-not-allowed name: ${{ }} is not allowed in name
 5:14 template-not-allowed inputs.n.default: ${{ }} is not allowed in inputs.n.default
 9:15 template-not-allowed agents.c.env.K: ${{ }} is not allowed in agents.c.env.K
-14:14 invalid-duration stages[0].timeout: invalid duration "${{ t }}"
 14:14 template-not-allowed stages[0].timeout: ${{ }} is not allowed in stages[0].timeout
 16:20 invalid-output-schema stages[0].output_schema: output_schema is only allowed with envelope: true
-16:49 template-not-allowed stages[0].output_schema.description: ${{ }} is not allowed in stages[0].output_schema.description
 17:5 unknown-field stages[0].colour: unknown field "colour"`
 	if got := render(errs); got != want {
 		t.Errorf("errors:\n--- got ---\n%s\n--- want ---\n%s", got, want)

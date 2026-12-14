@@ -197,6 +197,14 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 func (c *checker) compile(src string, f pipeline.Field, off int, what string) *expr.Analysis {
 	a, err := expr.Analyze(src)
 	if err != nil {
+		// Point at the error itself when its place in the file is exact.
+		var se *expr.SourceError
+		if errors.As(err, &se) {
+			if p, ok := f.Exact(off + runeOffset(src, se.Offset)); ok {
+				c.fail(p, "expr-syntax", f.Path, "%s does not compile: %s", what, se.Msg)
+				return nil
+			}
+		}
 		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
 		return nil
 	}
@@ -205,14 +213,15 @@ func (c *checker) compile(src string, f pipeline.Field, off int, what string) *e
 
 // refs checks an expression's references (§9.3) and stage reads (§9.4).
 // guards are the stage ids guarded by the stage's own `if`.
+// runeOffset is the byte offset of the i-th rune of src, clamped to its end.
+func runeOffset(src string, i int) int {
+	r := []rune(src)
+	i = max(0, min(i, len(r)))
+	return len(string(r[:i]))
+}
+
 func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, at place, guards []string) {
-	posOf := func(col int) pipeline.Pos {
-		r := []rune(src)
-		if col-1 > len(r) {
-			col = len(r) + 1
-		}
-		return f.At(off + len(string(r[:col-1])))
-	}
+	posOf := func(col int) pipeline.Pos { return f.At(off + runeOffset(src, col-1)) }
 	for _, t := range a.Tests {
 		if !t.Literal {
 			c.fail(posOf(t.Column), "invalid-guard", f.Path, "the left side of in stages must be a string literal naming a stage")
@@ -285,7 +294,10 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	case never:
 		fail("stage-never-present", "stages.%s is never present here", id)
 	case maybe:
-		if !slices.Contains(guards, id) {
+		// A guard that names no stage is already an invalid-guard; the
+		// read it was meant to protect is not reported again.
+		misguarded := slices.ContainsFunc(guards, func(g string) bool { _, ok := c.places[g]; return !ok })
+		if !slices.Contains(guards, id) && !misguarded {
 			fail("unguarded-maybe-present", "stages.%s may not have run here; guard the read with %q in stages", id, id)
 		}
 	}

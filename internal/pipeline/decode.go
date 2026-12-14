@@ -96,7 +96,7 @@ type decoder struct {
 
 	lines     []string            // the source, for Field columns
 	templated map[*yaml.Node]bool // scalars of templated fields (§4.6)
-	skip      map[*yaml.Node]bool // values of unknown fields
+	skip      map[*yaml.Node]bool // values already in error: not searched for ${{
 }
 
 func pos(n *yaml.Node) Pos { return Pos{n.Line, n.Column} }
@@ -435,6 +435,7 @@ func (d *decoder) decodeProcessFields(m map[string]*yaml.Node, path string, s *S
 func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[string]any {
 	if !allowed {
 		d.fail(pos(v), "invalid-output-schema", path, "output_schema is only allowed with envelope: true")
+		d.skip[v] = true // its ${{ would only follow from this error
 		return nil
 	}
 	var raw any
@@ -812,7 +813,8 @@ func (d *decoder) field(n *yaml.Node, path string) Field {
 }
 
 // templates reports `${{` in every scalar that is not a templated field
-// (§4.6). Values of unknown fields are already errors and are skipped.
+// (§4.6). Values of unknown fields and disallowed output_schemas are
+// already errors and are skipped.
 func (d *decoder) templates(n *yaml.Node, path string) {
 	if d.skip[n] {
 		return
@@ -828,6 +830,9 @@ func (d *decoder) templates(n *yaml.Node, path string) {
 		}
 	case yaml.ScalarNode:
 		if !d.templated[n] && strings.Contains(n.Value, "${{") {
+			// The ${{ is the root cause: a value check of this node
+			// (invalid-duration, …) only saw the raw template.
+			d.errs = slices.DeleteFunc(d.errs, func(e Error) bool { return e.Pos == pos(n) && e.Path == path })
 			d.fail(pos(n), "template-not-allowed", path, "${{ }} is not allowed in %s", path)
 		}
 	}

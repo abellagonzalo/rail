@@ -1,5 +1,6 @@
 // Package pipeline holds the typed structure of a pipeline file (spec §3)
-// and its strict YAML decoding. It has no behaviour.
+// and its strict YAML decoding, which reports the structural errors of
+// §9.1 it sees. It has no run-time behaviour.
 package pipeline
 
 import (
@@ -31,14 +32,21 @@ var TemplatedKeys = []string{"run", "prompt", "cwd", "resume_session", "message"
 // the value when the scalar is plain or single-line quoted, otherwise the
 // node's start (spec §9.5).
 func (f Field) At(off int) Pos {
+	p, _ := f.Exact(off)
+	return p
+}
+
+// Exact is At, and whether the position is inside the value rather than
+// the node's start it falls back to.
+func (f Field) Exact(off int) (Pos, bool) {
 	if off < 0 || off > len(f.Value) {
-		return f.Pos
+		return f.Pos, false
 	}
 	i := utf8.RuneCountInString(f.Value[:off])
 	if i >= len(f.cols) {
-		return f.Pos
+		return f.Pos, false
 	}
-	return Pos{f.Pos.Line, f.cols[i]}
+	return Pos{f.Pos.Line, f.cols[i]}, true
 }
 
 // Pipeline is a decoded pipeline file.

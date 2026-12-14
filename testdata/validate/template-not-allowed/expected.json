@@ -5,17 +5,25 @@
       "file": "pipeline.yaml",
       "line": 7,
       "column": 14,
-      "code": "invalid-duration",
-      "path": "stages[0].timeout",
-      "message": "invalid duration \"${{ inputs.t }}m\""
-    },
-    {
-      "file": "pipeline.yaml",
-      "line": 7,
-      "column": 14,
       "code": "template-not-allowed",
       "path": "stages[0].timeout",
       "message": "${{ }} is not allowed in stages[0].timeout"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 12,
+      "column": 20,
+      "code": "template-not-allowed",
+      "path": "stages[1].output_schema",
+      "message": "${{ }} is not allowed in stages[1].output_schema"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 16,
+      "column": 20,
+      "code": "invalid-output-schema",
+      "path": "stages[2].output_schema",
+      "message": "output_schema is only allowed with envelope: true"
     }
   ]
 }

@@ -1,6 +1,7 @@
 package expr_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,17 +18,20 @@ func TestAnalyzeGuards(t *testing.T) {
 		reads     string // one stages read per line: id key... guarded-by
 		conjuncts string
 	}{
-		{`"a" in stages`, ``, `a`},
-		{`"a" in stages && stages.a.status == "completed"`, `a status [a]`, `a`},
+		{`"a" in stages`, ``, `["a"]`},
+		{`"a" in stages && stages.a.status == "completed"`, `a status ["a"]`, `["a"]`},
 		{`"a" in stages && "b" in stages && stages.b.output.x > stages.a.output.y`,
-			"b output x [a b]\na output y [a b]", `a b`},
-		{`stages.a.status == "x" && "a" in stages`, `a status []`, `a`},
-		{`"a" in stages || stages.a.status == "x"`, `a status []`, ``},
-		{`!("a" in stages) || stages.a.status == "x"`, `a status []`, ``},
-		{`"a" in stages ? stages.a.output : stages.a.message`, "a output [a]\na message []", ``},
-		{`x == 1 && ("a" in stages && stages["a"].output.ok)`, `a output ok [a]`, `a`},
+			"b output x [\"a\" \"b\"]\na output y [\"a\" \"b\"]", `["a" "b"]`},
+		{`stages.a.status == "x" && "a" in stages`, `a status []`, `["a"]`},
+		{`"a" in stages || stages.a.status == "x"`, `a status []`, `[]`},
+		{`!("a" in stages) || stages.a.status == "x"`, `a status []`, `[]`},
+		{`"a" in stages ? stages.a.output : stages.a.message`, "a output [\"a\"]\na message []", `[]`},
+		{`x == 1 && ("a" in stages && stages["a"].output.ok)`, `a output ok ["a"]`, `["a"]`},
 		{`"a" in stages && (stages.a.status == "x" || len(stages.a.message) > 0)`,
-			"a status [a]\na message [a]", `a`},
+			"a status [\"a\"]\na message [\"a\"]", `["a"]`},
+		// A non-literal left side guards like a stage id "", which names no stage.
+		{`inputs.k in stages && stages.a.status == "x"`, `a status [""]`, `[""]`},
+		{`inputs.k in stages ? stages.a.output : 1`, `a output [""]`, `[]`},
 	} {
 		a, err := expr.Analyze(tc.src)
 		if err != nil {
@@ -39,13 +43,13 @@ func TestAnalyzeGuards(t *testing.T) {
 			if r.Root != "stages" || len(r.Keys) == 0 {
 				continue
 			}
-			reads = append(reads, fmt.Sprintf("%s %v", strings.Join(r.Keys, " "), r.Guards))
+			reads = append(reads, fmt.Sprintf("%s %q", strings.Join(r.Keys, " "), r.Guards))
 		}
 		if got := strings.Join(reads, "\n"); got != tc.reads {
 			t.Errorf("%s: reads:\n--- got ---\n%s\n--- want ---\n%s", tc.src, got, tc.reads)
 		}
-		if got := strings.Join(a.TopGuards, " "); got != tc.conjuncts {
-			t.Errorf("%s: conjuncts = %q, want %q", tc.src, got, tc.conjuncts)
+		if got := fmt.Sprintf("%q", a.TopGuards); got != tc.conjuncts {
+			t.Errorf("%s: conjuncts = %s, want %s", tc.src, got, tc.conjuncts)
 		}
 	}
 }
@@ -105,5 +109,32 @@ func TestAnalyzeRefs(t *testing.T) {
 func TestAnalyzeSyntaxError(t *testing.T) {
 	if _, err := expr.Analyze(`stages.`); err == nil {
 		t.Error("expected a syntax error")
+	}
+}
+
+// TestAnalyzeSyntaxErrorOffset: a syntax error carries the rune offset
+// expr-lang reports, so validate can point at it (§9.5).
+func TestAnalyzeSyntaxErrorOffset(t *testing.T) {
+	for _, tc := range []struct {
+		src    string
+		offset int
+		msg    string
+	}{
+		{` 1 + `, 4, `unexpected token EOF`},
+		{`(true`, 4, `unexpected token EOF`},
+		{`"é" + )`, 6, `unexpected token Bracket(")")`},
+	} {
+		_, err := expr.Analyze(tc.src)
+		var se *expr.SourceError
+		if !errors.As(err, &se) {
+			t.Errorf("%s: %v is not a SourceError", tc.src, err)
+			continue
+		}
+		if se.Offset != tc.offset || se.Msg != tc.msg {
+			t.Errorf("%s: offset %d msg %q, want %d %q", tc.src, se.Offset, se.Msg, tc.offset, tc.msg)
+		}
+		if want := fmt.Sprintf("%s (column %d)", tc.msg, tc.offset+1); err.Error() != want {
+			t.Errorf("%s: %q, want %q", tc.src, err.Error(), want)
+		}
 	}
 }

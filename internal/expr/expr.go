@@ -119,7 +119,19 @@ func typeName(v any) string {
 	return fmt.Sprintf("%T", v)
 }
 
-// oneLine drops expr-lang's source snippet, keeping the message and column.
+// SourceError is an error at a known place in an expression's source.
+type SourceError struct {
+	Msg    string
+	Offset int // 0-based rune offset in the source
+	Column int // 1-based column (in runes) on the error's line
+}
+
+func (e *SourceError) Error() string {
+	return fmt.Sprintf("%s (column %d)", e.Msg, e.Column)
+}
+
+// oneLine drops expr-lang's source snippet, keeping the message and, as a
+// *SourceError, where the error is.
 func oneLine(err error) error {
 	var fe *file.Error
 	if errors.As(err, &fe) {
@@ -128,7 +140,7 @@ func oneLine(err error) error {
 			msg = fe.Prev.Error()
 		}
 		if fe.Column >= 0 && fe.Line > 0 {
-			return fmt.Errorf("%s (column %d)", msg, fe.Column+1)
+			return &SourceError{Msg: msg, Offset: fe.From, Column: fe.Column + 1}
 		}
 		return errors.New(msg)
 	}

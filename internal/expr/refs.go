@@ -17,7 +17,8 @@ type Ref struct {
 	// Column is the 1-based column (in runes) of the root in the expression.
 	Column int
 	// Guards are the stage ids X whose `"X" in stages` guards this read
-	// inside the expression (Guard forms (b) and (c) of §9.4).
+	// inside the expression (Guard forms (b) and (c) of §9.4); "" for a
+	// guard whose left side is not a string literal.
 	Guards []string
 }
 
