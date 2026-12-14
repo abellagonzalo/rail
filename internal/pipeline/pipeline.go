@@ -108,9 +108,11 @@ type AgentProfile struct {
 	FatalPatterns    []string // Go RE2 regexes
 	MaxRepairRetries int
 
-	// Fields locates extract_path, session_id_path, error_if,
-	// error_message_path and fatal_patterns[<i>].
+	// Fields locates extract_path, session_id_path, error_if and
+	// error_message_path.
 	Fields map[string]Field
+	// FatalPatternFields locates each of FatalPatterns, by index.
+	FatalPatternFields []Field
 }
 
 // prompt_via modes.
@@ -139,6 +141,33 @@ const (
 
 // DefaultTimeout is a stage's timeout when it sets none (§3.2).
 const DefaultTimeout = 10 * time.Minute
+
+// Placement is the stage list a stage sits in. It decides where control
+// stages and loops may go (§5.5), which stages a read may see (§9.4) and
+// which roots are available (§4.1).
+type Placement int
+
+const (
+	PlaceTop                  Placement = iota // the top-level stage list
+	PlaceLoopBody                              // the loop body
+	PlaceLoopOnError                           // the loop's on_error
+	PlaceLoopOnNeedsHuman                      // the loop's on_needs_human
+	PlaceLoopFinally                           // the loop's finally
+	PlacePipelineOnError                       // the pipeline's on_error
+	PlacePipelineOnNeedsHuman                  // the pipeline's on_needs_human
+	PlacePipelineFinally                       // the pipeline's finally
+)
+
+// InLoop reports whether p is the loop body or a loop hook.
+func (p Placement) InLoop() bool { return p >= PlaceLoopBody && p <= PlaceLoopFinally }
+
+// InLoopHook reports whether p is one of the loop's hooks.
+func (p Placement) InLoopHook() bool { return p.InLoop() && p != PlaceLoopBody }
+
+// InPipelineHook reports whether p is a pipeline hook.
+func (p Placement) InPipelineHook() bool {
+	return p >= PlacePipelineOnError && p <= PlacePipelineFinally
+}
 
 // Stage is one stage of a stage list.
 type Stage struct {
@@ -176,7 +205,9 @@ type Stage struct {
 	OnError       *Hook
 	Finally       *Hook
 
-	// Fields locates id, if, run, prompt, cwd, resume_session, message,
-	// output_schema and env.<KEY>.
+	// Fields locates id, if, run, prompt, cwd, resume_session, message
+	// and output_schema.
 	Fields map[string]Field
+	// EnvFields locates each value of Env, by key.
+	EnvFields map[string]Field
 }

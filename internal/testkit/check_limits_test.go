@@ -92,8 +92,8 @@ func usage(session, weekly float64, sessionLock, weeklyLock string) string {
 		return s
 	}
 	b, _ := json.Marshal(map[string]any{
-		"five_hour": map[string]any{"utilization": session, "resets_at": "2026-12-14T21:40:00+00:00", "locked_reason": nullIfEmpty(sessionLock)},
-		"seven_day": map[string]any{"utilization": weekly, "resets_at": "2026-12-21T05:00:00+00:00", "locked_reason": nullIfEmpty(weeklyLock)},
+		"five_hour":      map[string]any{"utilization": session, "resets_at": "2026-12-14T21:40:00+00:00", "locked_reason": nullIfEmpty(sessionLock)},
+		"seven_day":      map[string]any{"utilization": weekly, "resets_at": "2026-12-21T05:00:00+00:00", "locked_reason": nullIfEmpty(weeklyLock)},
 		"seven_day_opus": map[string]any{"utilization": 100.0},
 	})
 	return string(b)

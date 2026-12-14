@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -17,33 +18,19 @@ import (
 	"github.com/abellagonzalo/rail/internal/selector"
 )
 
-// where is the kind of stage list a stage sits in, for the presence
-// model (§9.4) and the roots available there (§4.1).
-type where int
-
-const (
-	top where = iota
-	body
-	loopOnError
-	loopOnNeedsHuman
-	loopFinally
-	pipeOnError
-	pipeOnNeedsHuman
-	pipeFinally
-)
-
-// inLoop: `loop` is available in the loop body and loop hooks (§4.1).
-func (w where) inLoop() bool { return w >= body && w <= loopFinally }
-
 // hasTrigger: `trigger` is available in on_error / on_needs_human at both
 // levels (§4.1).
-func (w where) hasTrigger() bool {
-	return w == loopOnError || w == loopOnNeedsHuman || w == pipeOnError || w == pipeOnNeedsHuman
+func hasTrigger(w pipeline.Placement) bool {
+	switch w {
+	case pipeline.PlaceLoopOnError, pipeline.PlaceLoopOnNeedsHuman, pipeline.PlacePipelineOnError, pipeline.PlacePipelineOnNeedsHuman:
+		return true
+	}
+	return false
 }
 
 // place is where a stage sits: its list and its index in that list.
 type place struct {
-	where where
+	where pipeline.Placement
 	index int
 }
 
@@ -96,7 +83,7 @@ func (c *checker) check() {
 			if _, dup := c.places[s.ID]; !dup && s.ID != "" {
 				c.places[s.ID] = place{l.where, i}
 			}
-			if l.where == top && s.Type == pipeline.TypeLoop && c.loop < 0 {
+			if l.where == pipeline.PlaceTop && s.Type == pipeline.TypeLoop && c.loop < 0 {
 				c.loop = i
 			}
 		}
@@ -109,7 +96,7 @@ func (c *checker) check() {
 }
 
 type stageList struct {
-	where  where
+	where  pipeline.Placement
 	stages []pipeline.Stage
 }
 
@@ -117,24 +104,24 @@ type stageList struct {
 // first top-level loop gives the loop places; a stray loop is already a
 // loop-placement error and its lists are checked as top-level ones.
 func (c *checker) lists() []stageList {
-	out := []stageList{{top, c.p.Stages}}
-	hook := func(h *pipeline.Hook, w where) {
+	out := []stageList{{pipeline.PlaceTop, c.p.Stages}}
+	hook := func(h *pipeline.Hook, w pipeline.Placement) {
 		if h != nil {
 			out = append(out, stageList{w, h.Stages})
 		}
 	}
 	for _, s := range c.p.Stages {
 		if s.Type == pipeline.TypeLoop {
-			out = append(out, stageList{body, s.Stages})
-			hook(s.OnError, loopOnError)
-			hook(s.OnNeedsHuman, loopOnNeedsHuman)
-			hook(s.Finally, loopFinally)
+			out = append(out, stageList{pipeline.PlaceLoopBody, s.Stages})
+			hook(s.OnError, pipeline.PlaceLoopOnError)
+			hook(s.OnNeedsHuman, pipeline.PlaceLoopOnNeedsHuman)
+			hook(s.Finally, pipeline.PlaceLoopFinally)
 			break
 		}
 	}
-	hook(c.p.OnError, pipeOnError)
-	hook(c.p.OnNeedsHuman, pipeOnNeedsHuman)
-	hook(c.p.Finally, pipeFinally)
+	hook(c.p.OnError, pipeline.PlacePipelineOnError)
+	hook(c.p.OnNeedsHuman, pipeline.PlacePipelineOnNeedsHuman)
+	hook(c.p.Finally, pipeline.PlacePipelineFinally)
 	return out
 }
 
@@ -156,7 +143,7 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 		}
 	}
 	for i, re := range p.FatalPatterns {
-		f := p.Fields[fmt.Sprintf("fatal_patterns[%d]", i)]
+		f := p.FatalPatternFields[i]
 		if _, err := regexp.Compile(re); err != nil {
 			c.fail(f.At(0), "regex-syntax", f.Path, "fatal pattern does not compile: %v", err)
 		}
@@ -171,15 +158,8 @@ func templatedFields(s *pipeline.Stage) []pipeline.Field {
 			out = append(out, f)
 		}
 	}
-	var env []string
-	for k := range s.Fields {
-		if strings.HasPrefix(k, "env.") {
-			env = append(env, k)
-		}
-	}
-	sort.Strings(env)
-	for _, k := range env {
-		out = append(out, s.Fields[k])
+	for _, k := range slices.Sorted(maps.Keys(s.EnvFields)) {
+		out = append(out, s.EnvFields[k])
 	}
 	return out
 }
@@ -213,12 +193,9 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 	}
 }
 
-// compile compiles one expression found at byte offset off of field f.
+// compile analyzes and compiles one expression found at byte offset off of field f.
 func (c *checker) compile(src string, f pipeline.Field, off int, what string) *expr.Analysis {
 	a, err := expr.Analyze(src)
-	if err == nil {
-		_, err = expr.Compile(src)
-	}
 	if err != nil {
 		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
 		return nil
@@ -266,13 +243,13 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 		case "run":
 			keyOK("run", runKeys)
 		case "loop":
-			if !at.where.inLoop() {
+			if !at.where.InLoop() {
 				fail("unknown-root", "loop is only available in the loop body and loop hooks")
 				continue
 			}
 			keyOK("loop", loopKeys)
 		case "trigger":
-			if !at.where.hasTrigger() {
+			if !hasTrigger(at.where) {
 				fail("unknown-root", "trigger is only available in on_error and on_needs_human")
 				continue
 			}
@@ -324,25 +301,25 @@ func (c *checker) presence(from, to place) presence {
 		return never
 	}
 	switch to.where {
-	case top:
+	case pipeline.PlaceTop:
 		switch {
-		case from.where.inLoop():
+		case from.where.InLoop():
 			if to.index < c.loop {
 				return always
 			}
-		case from.where == pipeOnError || from.where == pipeOnNeedsHuman || from.where == pipeFinally:
+		case from.where.InPipelineHook():
 			return maybe
 		}
-	case body:
-		if from.where == loopOnError || from.where == loopOnNeedsHuman || from.where == loopFinally {
+	case pipeline.PlaceLoopBody:
+		if from.where.InLoopHook() {
 			return maybe
 		}
-	case loopOnError, loopOnNeedsHuman:
-		if from.where == loopFinally {
+	case pipeline.PlaceLoopOnError, pipeline.PlaceLoopOnNeedsHuman:
+		if from.where == pipeline.PlaceLoopFinally {
 			return maybe
 		}
-	case pipeOnError, pipeOnNeedsHuman:
-		if from.where == pipeFinally {
+	case pipeline.PlacePipelineOnError, pipeline.PlacePipelineOnNeedsHuman:
+		if from.where == pipeline.PlacePipelineFinally {
 			return maybe
 		}
 	}
