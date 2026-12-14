@@ -220,8 +220,8 @@ func RunCase(t *testing.T, caseDir string) {
 // (untracked or ignored): it passes here but is missing from a fresh
 // checkout. Each file is named as prefix followed by its slash-separated
 // path relative to dir. It checks nothing outside a git work tree or
-// without git. Under -update, new goldens are untracked until committed:
-// it only lists them in the test log, and ignores git failures.
+// without git. Under -update, files just written are untracked until
+// committed: it only lists them in the test log, and ignores git failures.
 func CheckTracked(t testing.TB, dir, prefix string) {
 	t.Helper()
 	untracked, inGit, err := untrackedFiles(dir)

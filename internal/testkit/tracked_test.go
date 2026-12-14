@@ -132,6 +132,7 @@ func TestCheckTrackedValidateCase(t *testing.T) {
 	}
 }
 
+// Outside a git work tree nothing fails, and the log says why.
 func TestCheckTrackedOutsideGit(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
@@ -141,6 +142,9 @@ func TestCheckTrackedOutsideGit(t *testing.T) {
 	CheckTracked(rec, dir, "case file ")
 	if rec.errors != nil {
 		t.Errorf("errors outside git = %q, want none", rec.errors)
+	}
+	if want := []string{"not in a git work tree (or no git): not checking files are tracked"}; !reflect.DeepEqual(rec.logs, want) {
+		t.Errorf("logs = %q, want %q", rec.logs, want)
 	}
 }
 

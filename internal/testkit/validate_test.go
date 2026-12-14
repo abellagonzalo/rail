@@ -58,6 +58,8 @@ func TestValidateCorpus(t *testing.T) {
 				t.Errorf("exit code %d, want %d", code, want)
 			}
 			golden := filepath.Join(dir, "expected.json")
+			// CheckTracked makes one git call per case, covering every file
+			// in it: pipeline.yaml and expected.json.
 			if *testkit.Update {
 				if err := os.WriteFile(golden, []byte(stdout), 0o644); err != nil {
 					t.Fatal(err)
@@ -69,7 +71,6 @@ func TestValidateCorpus(t *testing.T) {
 			if err != nil {
 				t.Fatalf("no golden (run with -update to create it): %v", err)
 			}
-			// One git call per case covers pipeline.yaml and expected.json.
 			testkit.CheckTracked(t, dir, "case file ")
 			if stdout != string(want) {
 				t.Errorf("--- got ---\n%s\n--- want ---\n%s", stdout, want)
