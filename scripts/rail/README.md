@@ -8,16 +8,18 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
 
 1. `setup` writes every open issue labelled `ready-for-agent` (oldest first) to
    `.rail/queue.json`.
-2. For each issue, up to 10 per run: a git worktree at `.rail-worktrees/issue-<n>`
-   on a fresh branch `rail/issue-<n>` from `origin/main`; a read-only
-   `check_issue` agent session that reads the issue, its comments and the docs
-   and replies needs-human (step 3) if the issue is not ready: open questions
-   only the maintainer can answer, stale against main, already done,
-   superseded or duplicate, blocked by an open issue, or already in flight (an
-   open PR or remote branch); an `implement` session, resumed from it, that
-   commits there; an `open_pr` session, resumed from it, that pushes
-   and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of
-   the `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
+2. For each issue, up to 10 per run: first `check-limits` reads the Claude
+   subscription usage, and once either usage limit is nearly used up the loop
+   stops there (see [Usage limits](#usage-limits)); then a git worktree at
+   `.rail-worktrees/issue-<n>` on a fresh branch `rail/issue-<n>` from
+   `origin/main`; a read-only `check_issue` agent session that reads the issue,
+   its comments and the docs and replies needs-human (step 3) if the issue is
+   not ready: open questions only the maintainer can answer, stale against main,
+   already done, superseded or duplicate, blocked by an open issue, or already
+   in flight (an open PR or remote branch); an `implement` session, resumed from
+   it, that commits there; an `open_pr` session, resumed from it, that pushes
+   and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of the
+   `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
    worktree is always removed; the branch stays until the PR merges.
    Then `find_followups`, resumed from the same session, proposes up to 3
    follow-ups: concrete, unfixed findings outside the issue's scope that no
@@ -46,11 +48,12 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    `go install ./cmd/rail` again to pick up changes to rail itself.
 7. `summary` appends one line to `.rail/notifications.log`:
    `issue-worker <status>: <parts>`, the parts joined with `; `. They are the
-   run's message, if any (a failed or aborted run), then one outcome per issue
-   handled, in order: `#<n> → <pr_url>` once its PR is open, `#<n> needs-info`
-   (step 3), or `#<n> error (<stage>: <reason>)` (step 4); an issue whose PR
-   opened before a later stage failed has both. Follow-up filing failures add
-   no line. A completed run that handled no issue says
+   run's message, if any (a failed or aborted run, or the reason a usage limit
+   stopped it), then one outcome per issue handled, in order: `#<n> → <pr_url>`
+   once its PR is open, `#<n> needs-info` (step 3), or
+   `#<n> error (<stage>: <reason>)` (step 4); an issue whose PR opened before
+   a later stage failed has both. Follow-up filing failures add no line. A
+   completed run that handled no issue says
    `issue-worker completed: no ready-for-agent issues`. Each iteration appends
    its outcome with `record-outcome` to `.rail/outcomes.log`, which `setup`
    empties first, so an earlier run's outcomes never show up; a line that
@@ -71,15 +74,40 @@ branch whose remote is gone is pruned without asking GitHub; for the others,
 `prune-merged-branches` asks GitHub whether a merged PR has the branch's tip as
 its head, so the same run can prune what it merged.
 
+## Usage limits
+
+`check-limits <session_pct> <weekly_pct>` calls Claude's OAuth usage endpoint
+(`GET https://api.anthropic.com/api/oauth/usage`, header
+`anthropic-beta: oauth-2025-04-20`) with the access token from
+`$CLAUDE_CONFIG_DIR/.credentials.json` (default `~/.claude/.credentials.json`;
+no macOS keychain). It compares `five_hour.utilization` and
+`seven_day.utilization` with the two thresholds, and also stops on a window
+whose `locked_reason` is set. A window about to reset still stops the run.
+
+The stop happens before the issue's worktree is created, once the 5-hour
+session window is at or above `session_limit_pct` (default 90) or the weekly
+window at or above `weekly_limit_pct` (default 95). The run still completes
+(exit 0) and runs steps 5–7; the issue keeps its label for the next run, and
+the notification line starts with the reason, e.g.
+`issue-worker completed: session limit 92% ≥ 90%; #12 → <pr_url>`.
+
+The endpoint is **undocumented** and may change or disappear without notice.
+So `check-limits` fails open: with no credentials file, an expired token (it
+never refreshes it, to leave the `claude` CLI's login alone), a network or
+HTTP error, an unexpected reply or thresholds that are not numbers, it warns
+on stderr and lets the issue go ahead. The `fatal_patterns` on the claude
+profile remain the backstop: a limit hit mid-stage still aborts the run.
+
 ## Running it
 
 From the repo root, with `rail`, `claude`, `gh` (authenticated, with push
-access), `git` and `jq` on `PATH`:
+access), `git`, `jq` and `curl` on `PATH`:
 
 ```sh
 go install ./cmd/rail                      # or any build of this repo
 rail validate pipelines/issue-worker.yaml
-rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root, outcomes_file
+rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root, outcomes_file,
+                                           #         session_limit_pct, weekly_limit_pct
 rail status <run_id>
 ```
 
