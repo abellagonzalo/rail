@@ -208,6 +208,7 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 		}
 		return fail(code, "cannot create run directory: %v", err)
 	}
+	defer st.Close() // also on an engine panic; Close is idempotent
 
 	procs := proc.New(seams.grace)
 	out := engine.Run(context.Background(), engine.Config{
@@ -226,13 +227,22 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 		Interrupts: interrupts,
 	})
 	if out.NotStarted { // interrupted before run_started: no run directory (§5.7)
-		if err := st.Remove(); err != nil {
+		if err := removeRunDir(st, seams.failRemove); err != nil {
 			fmt.Fprintf(stdio.Err, "rail: cannot remove run directory: %v\n", err)
 		}
-		return out.ExitCode
 	}
-	st.Close()
 	return out.ExitCode
+}
+
+// removeRunDir deletes a not-started run's directory. With fail set
+// (RAIL_TEST_FAIL_REMOVE, §11.2) it closes the event log, as Remove does,
+// but keeps the directory and reports a failure.
+func removeRunDir(st *store.Store, fail bool) error {
+	if fail {
+		_ = st.Close()
+		return errors.New("simulated failure (RAIL_TEST_FAIL_REMOVE)")
+	}
+	return st.Remove()
 }
 
 func abs(wd, p string) string {

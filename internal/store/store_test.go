@@ -180,3 +180,29 @@ func TestRemoveDeletesOnlyTheRunDir(t *testing.T) {
 		t.Errorf("state dir:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// Close may be called again, also after Remove, so that the CLI can defer
+// it on every path out of a run: only the first call closes the event log.
+func TestCloseIsIdempotent(t *testing.T) {
+	stateDir := t.TempDir()
+	s, err := store.Create(stateDir, "id", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("second Close: %v, want nil", err)
+	}
+	r, err := store.Create(stateDir, "removed", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Errorf("Close after Remove: %v, want nil", err)
+	}
+}
