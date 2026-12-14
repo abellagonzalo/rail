@@ -7,7 +7,7 @@
       "column": 19,
       "code": "undeclared-input",
       "path": "stages[0].run",
-      "message": "inputs needs a literal input name"
+      "message": "inputs[...] needs a string literal input name"
     }
   ]
 }

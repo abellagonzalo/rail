@@ -242,7 +242,7 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			case len(r.Keys) > 0 && !slices.Contains(allowed, r.Keys[0]):
 				fail("unknown-key", "%s has no key %q (allowed: %s)", root, r.Keys[0], strings.Join(allowed, ", "))
 			case len(r.Keys) == 0 && r.Dynamic:
-				fail("unknown-key", "%s needs a literal key", root)
+				fail("unknown-key", "%s[...] needs a string literal key", root)
 			}
 		}
 		switch r.Root {
@@ -252,7 +252,7 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			case len(r.Keys) > 0 && !c.inputs[r.Keys[0]]:
 				fail("undeclared-input", "input %q is not declared", r.Keys[0])
 			case len(r.Keys) == 0 && r.Dynamic:
-				fail("undeclared-input", "inputs needs a literal input name")
+				fail("undeclared-input", "inputs[...] needs a string literal input name")
 			}
 		case "run":
 			keyOK("run", runKeys)
@@ -293,7 +293,7 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	case len(r.Keys) > 1 && !slices.Contains(resultKeys, r.Keys[1]):
 		fail("unknown-key", "stages.%s has no key %q (allowed: %s)", id, r.Keys[1], strings.Join(resultKeys, ", "))
 	case len(r.Keys) == 1 && r.Dynamic:
-		fail("unknown-key", "stages.%s needs a literal key", id)
+		fail("unknown-key", "stages.%s[...] needs a string literal key", id)
 	}
 	switch c.presence(at, to) {
 	case never:
