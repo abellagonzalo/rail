@@ -4,7 +4,6 @@ import (
 	"sort"
 
 	"github.com/expr-lang/expr/ast"
-	"github.com/expr-lang/expr/parser"
 )
 
 // Analysis is what `rail validate` needs to know about one expression
@@ -28,10 +27,11 @@ type MembershipTest struct {
 
 // Analyze lists src's context references, each with the stage ids that
 // guard it inside the expression (Guard forms (b) and (c) of §9.4), its
-// membership tests and its top-level guards.
+// membership tests and its top-level guards. It fails whenever Compile
+// would, with the same error, so that validate parses each expression once.
 func Analyze(src string) (*Analysis, error) {
 	config := newConfig()
-	tree, err := parser.ParseWithConfig(src, config)
+	tree, err := parse(src, config)
 	if err != nil {
 		return nil, oneLine(err)
 	}
@@ -57,6 +57,10 @@ func Analyze(src string) (*Analysis, error) {
 		if id, ok := g.guardOf(c); ok {
 			a.TopGuards = append(a.TopGuards, id)
 		}
+	}
+	// Compile's checks run last: they patch the tree analyzed above.
+	if _, err := compile(src, tree, config); err != nil {
+		return nil, err
 	}
 	return a, nil
 }

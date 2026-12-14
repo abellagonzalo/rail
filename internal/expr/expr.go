@@ -31,13 +31,21 @@ type Program struct {
 	prog *vm.Program
 }
 
+// parse is expr-lang's parser; a variable so that tests can count calls.
+var parse = parser.ParseWithConfig
+
 // Compile compiles src with the strict-access patch (spec §10.3).
 func Compile(src string) (*Program, error) {
 	config := newConfig()
-	tree, err := parser.ParseWithConfig(src, config)
+	tree, err := parse(src, config)
 	if err != nil {
 		return nil, oneLine(err)
 	}
+	return compile(src, tree, config)
+}
+
+// compile compiles a parsed tree. It patches the tree in place.
+func compile(src string, tree *parser.Tree, config *conf.Config) (*Program, error) {
 	strictify(tree, config)
 	if _, err := checker.Check(tree, config); err != nil {
 		return nil, oneLine(err)

@@ -193,12 +193,9 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 	}
 }
 
-// compile compiles one expression found at byte offset off of field f.
+// compile analyzes and compiles one expression found at byte offset off of field f.
 func (c *checker) compile(src string, f pipeline.Field, off int, what string) *expr.Analysis {
 	a, err := expr.Analyze(src)
-	if err == nil {
-		_, err = expr.Compile(src)
-	}
 	if err != nil {
 		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
 		return nil
