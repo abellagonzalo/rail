@@ -634,7 +634,8 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 	}
 	if v, ok := m["fatal_patterns"]; ok && v.Kind == yaml.SequenceNode {
 		for i, item := range v.Content {
-			p.FatalPatternFields = append(p.FatalPatternFields, d.field(item, fmt.Sprintf("%s[%d]", join(path, "fatal_patterns"), i)))
+			ipath := fmt.Sprintf("%s[%d]", join(path, "fatal_patterns"), i)
+			p.FatalPatternFields = append(p.FatalPatternFields, d.field(item, ipath))
 		}
 	}
 	if v, ok := m["prompt_via"]; ok {

@@ -311,7 +311,7 @@ func (c *checker) presence(from, to place) presence {
 			return maybe
 		}
 	case pipeline.PlaceLoopBody:
-		if w := from.where; w == pipeline.PlaceLoopOnError || w == pipeline.PlaceLoopOnNeedsHuman || w == pipeline.PlaceLoopFinally {
+		if from.where.InLoopHook() {
 			return maybe
 		}
 	case pipeline.PlaceLoopOnError, pipeline.PlaceLoopOnNeedsHuman:

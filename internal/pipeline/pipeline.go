@@ -161,6 +161,9 @@ const (
 // InLoop reports whether p is the loop body or a loop hook.
 func (p Placement) InLoop() bool { return p >= PlaceLoopBody && p <= PlaceLoopFinally }
 
+// InLoopHook reports whether p is one of the loop's hooks.
+func (p Placement) InLoopHook() bool { return p.InLoop() && p != PlaceLoopBody }
+
 // InPipelineHook reports whether p is a pipeline hook.
 func (p Placement) InPipelineHook() bool {
 	return p >= PlacePipelineOnError && p <= PlacePipelineFinally
