@@ -124,7 +124,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		resumed := inv.sessionID != ""
 		res, err := r.spawn(ctx, prof, req, inv, cliSchema, schemaFile)
 		if err != nil {
-			out.Result = runner.ErrorResult(engine.ReasonExitCode, "cannot start: "+err.Error())
+			out.Result = runner.StartFailure(err)
 			return withAttempt(out, engine.ReasonExitCode, resumed)
 		}
 		if req.Files != nil {
