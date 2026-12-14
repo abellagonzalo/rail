@@ -2,7 +2,10 @@
 // (spec §11.3). Each call pops the first line of the file $MOCK_PLAN, a
 // behaviour and, for `completed`, the output keys to fill, and
 // appends {"behaviour","resume","cwd","prompt"} as one JSON
-// line to $MOCK_CALLS. The prompt is read from stdin.
+// line to $MOCK_CALLS. The prompt is read from stdin. A --json-schema
+// that is not valid JSON or whose root is not `"type": "object"` fails
+// the call (exit 1) before the plan is read, as real claude rejects it;
+// such a call pops no plan line and is not recorded.
 package main
 
 import (
@@ -26,7 +29,13 @@ type call struct {
 }
 
 func run() int {
-	resume := parseArgs(os.Args[1:])
+	resume, schema := parseArgs(os.Args[1:])
+	if schema != nil {
+		if err := checkSchema(*schema); err != nil {
+			fmt.Fprintf(os.Stderr, "mock claude: --json-schema: %v\n", err)
+			return 1
+		}
+	}
 	prompt, _ := io.ReadAll(os.Stdin)
 	cwd, _ := os.Getwd()
 
@@ -84,11 +93,9 @@ func run() int {
 	return 0
 }
 
-// parseArgs reads --resume as `--resume value` or `--resume=value`,
-// skipping the value of --json-schema given the same ways. The schema is
-// not enforced: rail sends the base envelope schema (§6.2), which names no
-// output keys.
-func parseArgs(args []string) (resume *string) {
+// parseArgs reads --resume and --json-schema, each given as
+// `--flag value` or `--flag=value`. A missing flag is nil.
+func parseArgs(args []string) (resume, schema *string) {
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue := strings.Cut(args[i], "=")
 		if name != "--json-schema" && name != "--resume" {
@@ -98,12 +105,31 @@ func parseArgs(args []string) (resume *string) {
 			i++
 			value = args[i]
 		}
-		if name == "--resume" {
-			v := value
+		v := value
+		switch name {
+		case "--resume":
 			resume = &v
+		case "--json-schema":
+			schema = &v
 		}
 	}
-	return resume
+	return resume, schema
+}
+
+// checkSchema accepts a JSON object whose "type" is "object", the only
+// root real claude accepts for --json-schema. It does not otherwise check
+// the schema: rail sends the base envelope schema (§6.2), which names no
+// output keys.
+func checkSchema(s string) error {
+	var root any
+	if err := json.Unmarshal([]byte(s), &root); err != nil {
+		return fmt.Errorf("not valid JSON: %v", err)
+	}
+	obj, ok := root.(map[string]any)
+	if !ok || obj["type"] != "object" {
+		return fmt.Errorf(`the root must have "type": "object"`)
+	}
+	return nil
 }
 
 // pop removes and returns the first line of the plan file.
