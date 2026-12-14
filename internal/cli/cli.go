@@ -28,12 +28,9 @@ type Stdio struct {
 	Err io.Writer
 }
 
-// Exit codes the CLI decides itself, outside engine.Run (§2.1).
-const (
-	exitFailed      = 1
-	exitUsage       = 2
-	exitInterrupted = 130
-)
+// exitUsage is the only exit code the CLI defines itself (§2.1); every
+// other code comes from engine.ExitCode, so the two cannot drift.
+const exitUsage = 2
 
 var signalNames = map[os.Signal]string{
 	syscall.SIGINT: "SIGINT", syscall.SIGTERM: "SIGTERM", syscall.SIGHUP: "SIGHUP",
@@ -172,7 +169,7 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 
 	wd, err := os.Getwd()
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return fail(engine.ExitCode(engine.RunFailed), "%v", err)
 	}
 	pipelineFile := abs(wd, ra.pipelineFile)
 	src, err := os.ReadFile(pipelineFile)
@@ -200,10 +197,10 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 	runID := store.RunID(startedAt, seams.random)
 	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
 	if err != nil {
-		code := exitFailed
+		code := engine.ExitCode(engine.RunFailed)
 		select { // an interrupt before run_started still exits 130 (§5.7)
 		case <-interrupts:
-			code = exitInterrupted
+			code = engine.ExitCode(engine.RunInterrupted)
 		default:
 		}
 		return fail(code, "cannot create run directory: %v", err)

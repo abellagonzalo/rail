@@ -80,7 +80,7 @@ func statusCommand(args []string, stdio Stdio) int {
 
 	wd, err := os.Getwd()
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return fail(engine.ExitCode(engine.RunFailed), "%v", err)
 	}
 	file := store.StateFile(abs(wd, sa.stateDir), sa.runID)
 	raw, err := os.ReadFile(file)
