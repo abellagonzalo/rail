@@ -311,9 +311,10 @@ func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
 		}
 	}
 	if v, ok := m["env"]; ok && v.Kind == yaml.MappingNode {
+		s.EnvFields = map[string]Field{}
 		for i := 0; i+1 < len(v.Content); i += 2 {
 			key, val := v.Content[i], v.Content[i+1]
-			s.Fields["env."+key.Value] = d.field(val, join(path, "env."+key.Value))
+			s.EnvFields[key.Value] = d.field(val, join(join(path, "env"), key.Value))
 			d.templated[val] = true
 		}
 	}
@@ -644,8 +645,7 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 	}
 	if v, ok := m["fatal_patterns"]; ok && v.Kind == yaml.SequenceNode {
 		for i, item := range v.Content {
-			k := fmt.Sprintf("fatal_patterns[%d]", i)
-			p.Fields[k] = d.field(item, join(path, k))
+			p.FatalPatternFields = append(p.FatalPatternFields, d.field(item, fmt.Sprintf("%s[%d]", join(path, "fatal_patterns"), i)))
 		}
 	}
 	if v, ok := m["prompt_via"]; ok {

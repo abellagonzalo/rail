@@ -108,9 +108,11 @@ type AgentProfile struct {
 	FatalPatterns    []string // Go RE2 regexes
 	MaxRepairRetries int
 
-	// Fields locates extract_path, session_id_path, error_if,
-	// error_message_path and fatal_patterns[<i>].
+	// Fields locates extract_path, session_id_path, error_if and
+	// error_message_path.
 	Fields map[string]Field
+	// FatalPatternFields locates each of FatalPatterns, by index.
+	FatalPatternFields []Field
 }
 
 // prompt_via modes.
@@ -176,7 +178,9 @@ type Stage struct {
 	OnError       *Hook
 	Finally       *Hook
 
-	// Fields locates id, if, run, prompt, cwd, resume_session, message,
-	// output_schema and env.<KEY>.
+	// Fields locates id, if, run, prompt, cwd, resume_session, message
+	// and output_schema.
 	Fields map[string]Field
+	// EnvFields locates each value of Env, by key.
+	EnvFields map[string]Field
 }

@@ -32,11 +32,11 @@ func TestFieldPositionsPointInsideSingleLineScalars(t *testing.T) {
 	}{
 		{s.Fields["if"], 5, pipeline.Pos{Line: 11, Column: 14}, "stages[0].if"},
 		{s.Fields["run"], strings.Index(s.Run, "a }}"), pipeline.Pos{Line: 12, Column: 18}, "stages[0].run"},
-		{s.Fields["env.K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K"},
+		{s.EnvFields["K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K"},
 		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd"},
 		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message"},
 		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if"},
-		{p.Agents["c"].Fields["fatal_patterns[1]"], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]"},
+		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]"},
 	} {
 		if got := tc.f.At(tc.offset); got != tc.want || tc.f.Path != tc.path {
 			t.Errorf("%s @%d: got %v %s, want %v", tc.path, tc.offset, got, tc.f.Path, tc.want)

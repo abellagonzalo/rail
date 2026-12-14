@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -156,7 +157,7 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 		}
 	}
 	for i, re := range p.FatalPatterns {
-		f := p.Fields[fmt.Sprintf("fatal_patterns[%d]", i)]
+		f := p.FatalPatternFields[i]
 		if _, err := regexp.Compile(re); err != nil {
 			c.fail(f.At(0), "regex-syntax", f.Path, "fatal pattern does not compile: %v", err)
 		}
@@ -171,15 +172,8 @@ func templatedFields(s *pipeline.Stage) []pipeline.Field {
 			out = append(out, f)
 		}
 	}
-	var env []string
-	for k := range s.Fields {
-		if strings.HasPrefix(k, "env.") {
-			env = append(env, k)
-		}
-	}
-	sort.Strings(env)
-	for _, k := range env {
-		out = append(out, s.Fields[k])
+	for _, k := range slices.Sorted(maps.Keys(s.EnvFields)) {
+		out = append(out, s.EnvFields[k])
 	}
 	return out
 }
