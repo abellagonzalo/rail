@@ -16,11 +16,9 @@ func Failure(reason, msg string) engine.StageResult {
 	return engine.StageResult{Result: ErrorResult(reason, msg)}
 }
 
-// StartFailure is the result of a subprocess that could not be started
-// (§5.1): reason exit_code and message "cannot start: <cause>".
-func StartFailure(cause error) engine.Result {
-	return ErrorResult(engine.ReasonExitCode, "cannot start: "+cause.Error())
-}
+// StartMessage is the message of a subprocess that could not be started
+// (§5.1), "cannot start: <cause>". Its reason is exit_code.
+func StartMessage(cause error) string { return "cannot start: " + cause.Error() }
 
 // StopReason is the reason and message of a stage that rail stopped for
 // cause (§5.7): CauseTimeout or CauseInterrupt. The engine words an

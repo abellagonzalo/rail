@@ -37,12 +37,9 @@ func TestStoppedTakesTheReasonFromTheLastStepAndCopiesEveryStep(t *testing.T) {
 	}
 }
 
-func TestStartFailureIsAnExitCodeErrorNamingTheCause(t *testing.T) {
-	got := runner.StartFailure(errors.New("cwd /work/missing: no such file or directory"))
-	if got.Status != engine.StatusError || got.Reason == nil || *got.Reason != engine.ReasonExitCode {
-		t.Errorf("status %q reason %v, want error with %q", got.Status, got.Reason, engine.ReasonExitCode)
-	}
-	if want := "cannot start: cwd /work/missing: no such file or directory"; got.Message != want {
-		t.Errorf("message %q, want %q", got.Message, want)
+func TestStartMessageNamesTheCause(t *testing.T) {
+	got := runner.StartMessage(errors.New("cwd /work/missing: no such file or directory"))
+	if want := "cannot start: cwd /work/missing: no such file or directory"; got != want {
+		t.Errorf("message %q, want %q", got, want)
 	}
 }

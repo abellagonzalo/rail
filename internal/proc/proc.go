@@ -5,7 +5,7 @@
 // sequence of §7.2: SIGTERM, a grace period, then SIGKILL.
 //
 // proc owns the wording of a start failure caused by the cwd,
-// "cwd <dir>: <errno text>" (§5.1); runner.StartFailure prefixes it with
+// "cwd <dir>: <errno text>" (§5.1); runner.StartMessage prefixes it with
 // "cannot start: ".
 package proc
 

@@ -27,7 +27,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		Args: []string{"sh", "-c", req.Run}, Cwd: req.Cwd, Env: req.Env, Force: req.Force,
 	})
 	if err != nil {
-		return engine.StageResult{Result: runner.StartFailure(err)}
+		return runner.Failure(engine.ReasonExitCode, runner.StartMessage(err))
 	}
 	if req.Files != nil {
 		_ = req.Files.WriteLog(0, "stdout", res.Stdout)
