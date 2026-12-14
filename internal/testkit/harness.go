@@ -50,6 +50,9 @@ func ModuleRoot(t testing.TB) string {
 }
 
 // Rail builds the rail binary once per test process and returns its path.
+// The binaries go into a rail-bin-* directory under $TMPDIR, which Main
+// removes once the tests have finished: a package that uses the harness
+// must call Main from its TestMain, or that directory is left behind.
 func Rail(t testing.TB) string {
 	t.Helper()
 	root := ModuleRoot(t)
@@ -365,4 +368,22 @@ func compare(t *testing.T, got, want map[string]string) {
 			t.Errorf("%s differs\n--- got ---\n%s\n--- want ---\n%s", n, g, w)
 		}
 	}
+}
+
+// Main runs the package's tests, removes the build directory Rail made (if
+// it made one) and exits with the tests' code. Every package that uses the
+// harness calls it from its TestMain:
+//
+//	func TestMain(m *testing.M) { testkit.Main(m) }
+//
+// A test process that is killed, or that panics, may still leave the
+// directory behind.
+func Main(m *testing.M) {
+	code := m.Run()
+	if binDir != "" {
+		if err := os.RemoveAll(binDir); err != nil {
+			fmt.Fprintf(os.Stderr, "testkit: removing build directory: %v\n", err)
+		}
+	}
+	os.Exit(code)
 }
