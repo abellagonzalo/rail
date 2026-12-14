@@ -45,8 +45,15 @@ The record a stage leaves behind: status, message, output, session id and reason
 _Avoid_: Envelope (that is the agent's raw JSON reply), outcome
 
 **Envelope**:
-The JSON object an agent (or a deterministic stage that opts in) must reply with: status, message and output, checked against the base schema and the stage's output schema.
+The JSON object an agent (or a deterministic stage that opts in) must reply with: status, message and output, checked against the stage's merged schema.
 _Avoid_: Response, result
+
+**Base envelope schema**:
+The JSON Schema every envelope must fit (a `status` of `completed`, `needs-human` or `error`, a string `message` and an object `output`, nothing else), and the schema rail passes to the agent CLI through `{{schema}}` and `{{schema_file}}`, whether or not the stage has an `output_schema`.
+_Avoid_: Base schema, CLI schema
+
+**Merged schema**:
+The schema rail checks a reply against and shows the agent in the injected block and the repair block's schema lines: the base envelope schema when the stage has no `output_schema`, otherwise one whose `output` must match the `output_schema` only when `status` is `completed`.
 
 **Attempt**:
 One invocation of an agent's CLI within a single agent stage: the first run, or one of its repair retries.
