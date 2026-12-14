@@ -202,10 +202,7 @@ func RunCase(t *testing.T, caseDir string) {
 		if err := writeTree(wantDir, got); err != nil {
 			t.Fatal(err)
 		}
-		// New goldens are untracked until committed; only remind.
-		if untracked, _, err := untrackedFiles(wantDir); err == nil && len(untracked) > 0 {
-			t.Logf("goldens not tracked by git (git add them): %s", strings.Join(untracked, ", "))
-		}
+		CheckTracked(t, wantDir, "golden want/")
 		return
 	}
 	want := map[string]string{}
@@ -215,25 +212,38 @@ func RunCase(t *testing.T, caseDir string) {
 	if err := readTree(wantDir, "", want); err != nil {
 		t.Fatalf("reading goldens (run with -update to create them): %v", err)
 	}
-	checkTracked(t, wantDir)
+	CheckTracked(t, wantDir, "golden want/")
 	compare(t, got, want)
 }
 
-// checkTracked fails the test for every golden under wantDir that git does
-// not track: it passes here but is missing from a fresh checkout. It checks
-// nothing outside a git work tree or without git.
-func checkTracked(t *testing.T, wantDir string) {
+// CheckTracked fails t for every file under dir that git does not track
+// (untracked or ignored): it passes here but is missing from a fresh
+// checkout. Each file is named as prefix followed by its slash-separated
+// path relative to dir. It checks nothing outside a git work tree or
+// without git. Under -update, new goldens are untracked until committed:
+// it only lists them in the test log, and ignores git failures.
+func CheckTracked(t testing.TB, dir, prefix string) {
 	t.Helper()
-	untracked, inGit, err := untrackedFiles(wantDir)
+	untracked, inGit, err := untrackedFiles(dir)
+	if *Update {
+		if err == nil && len(untracked) > 0 {
+			named := make([]string, len(untracked))
+			for i, f := range untracked {
+				named[i] = prefix + f
+			}
+			t.Logf("not tracked by git (git add them): %s", strings.Join(named, ", "))
+		}
+		return
+	}
 	if err != nil {
-		t.Fatalf("checking goldens are tracked by git: %v", err)
+		t.Fatalf("checking files are tracked by git: %v", err)
 	}
 	if !inGit {
-		t.Log("not in a git work tree (or no git): not checking goldens are tracked")
+		t.Log("not in a git work tree (or no git): not checking files are tracked")
 		return
 	}
 	for _, f := range untracked {
-		t.Errorf("golden want/%s is not tracked by git (untracked or ignored): git add it, or fix the ignore rule", f)
+		t.Errorf("%s%s is not tracked by git (untracked or ignored): git add it, or fix the ignore rule", prefix, f)
 	}
 }
 
