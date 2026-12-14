@@ -1,5 +1,10 @@
 version: 1
 name: demo
+agents:
+  c:
+    cmd: [c, "{{prompt}}"]
+    extract_path: "${{ inputs.p }}"
+    fatal_patterns: ["${{ inputs.p }}("]
 stages:
   - id: a
     type: deterministic
@@ -14,3 +19,8 @@ stages:
     type: deterministic
     run: echo
     output_schema: { type: object, description: "${{ inputs.s }}" }
+  - id: d
+    type: agent
+    agent: c
+    prompt: hi
+    output_schema: { type: "${{ inputs.s }}" }

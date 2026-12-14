@@ -29,23 +29,21 @@ func TestFieldPositionsPointInsideSingleLineScalars(t *testing.T) {
 		offset int // byte offset in the value
 		want   pipeline.Pos
 		path   string
+		exact  bool // inside the value, not the node's start
 	}{
-		{s.Fields["if"], 5, pipeline.Pos{Line: 11, Column: 14}, "stages[0].if"},
-		{s.Fields["run"], strings.Index(s.Run, "a }}"), pipeline.Pos{Line: 12, Column: 18}, "stages[0].run"},
-		{s.EnvFields["K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K"},
-		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd"},
-		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message"},
-		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if"},
-		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]"},
+		{s.Fields["if"], 5, pipeline.Pos{Line: 11, Column: 14}, "stages[0].if", true},
+		{s.Fields["run"], strings.Index(s.Run, "a }}"), pipeline.Pos{Line: 12, Column: 18}, "stages[0].run", true},
+		{s.EnvFields["K"], strings.Index(s.Env["K"], "b }}"), pipeline.Pos{Line: 14, Column: 21}, "stages[0].env.K", true},
+		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd", false},
+		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message", false},
+		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if", true},
+		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]", true},
 	} {
 		if got := tc.f.At(tc.offset); got != tc.want || tc.f.Path != tc.path {
 			t.Errorf("%s @%d: got %v %s, want %v", tc.path, tc.offset, got, tc.f.Path, tc.want)
 		}
-		// Exact says whether the position is inside the value: not for
-		// the block (cwd) and folded multi-line (message) scalars.
-		wantExact := tc.f.Path != "stages[0].cwd" && tc.f.Path != "stages[1].message"
-		if _, exact := tc.f.Exact(tc.offset); exact != wantExact {
-			t.Errorf("%s @%d: exact = %v, want %v", tc.path, tc.offset, exact, wantExact)
+		if _, exact := tc.f.Exact(tc.offset); exact != tc.exact {
+			t.Errorf("%s @%d: exact = %v, want %v", tc.path, tc.offset, exact, tc.exact)
 		}
 	}
 }

@@ -135,7 +135,8 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 		{"error_if", p.ErrorIf}, {"error_message_path", p.ErrorMessagePath},
 	} {
 		f, ok := p.Fields[sel.key]
-		if !ok {
+		// A ${{ is already a template-not-allowed error.
+		if !ok || strings.Contains(sel.src, "${{") {
 			continue
 		}
 		if _, err := selector.Compile(sel.src); err != nil {
@@ -144,6 +145,9 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 	}
 	for i, re := range p.FatalPatterns {
 		f := p.FatalPatternFields[i]
+		if strings.Contains(re, "${{") {
+			continue
+		}
 		if _, err := regexp.Compile(re); err != nil {
 			c.fail(f.At(0), "regex-syntax", f.Path, "fatal pattern does not compile: %v", err)
 		}
@@ -211,14 +215,15 @@ func (c *checker) compile(src string, f pipeline.Field, off int, what string) *e
 	return a
 }
 
-// refs checks an expression's references (§9.3) and stage reads (§9.4).
-// guards are the stage ids guarded by the stage's own `if`.
 // runeOffset is the byte offset of the i-th rune of src, clamped to its end.
 func runeOffset(src string, i int) int {
 	r := []rune(src)
 	i = max(0, min(i, len(r)))
 	return len(string(r[:i]))
 }
+
+// refs checks an expression's references (§9.3) and stage reads (§9.4).
+// guards are the stage ids guarded by the stage's own `if`.
 
 func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, at place, guards []string) {
 	posOf := func(col int) pipeline.Pos { return f.At(off + runeOffset(src, col-1)) }
@@ -296,8 +301,8 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	case maybe:
 		// A guard that names no stage is already an invalid-guard; the
 		// read it was meant to protect is not reported again.
-		misguarded := slices.ContainsFunc(guards, func(g string) bool { _, ok := c.places[g]; return !ok })
-		if !slices.Contains(guards, id) && !misguarded {
+		guardNamesNoStage := slices.ContainsFunc(guards, func(g string) bool { _, ok := c.places[g]; return !ok })
+		if !slices.Contains(guards, id) && !guardNamesNoStage {
 			fail("unguarded-maybe-present", "stages.%s may not have run here; guard the read with %q in stages", id, id)
 		}
 	}

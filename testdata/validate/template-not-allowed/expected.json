@@ -3,7 +3,23 @@
   "errors": [
     {
       "file": "pipeline.yaml",
+      "line": 6,
+      "column": 19,
+      "code": "template-not-allowed",
+      "path": "agents.c.extract_path",
+      "message": "${{ }} is not allowed in agents.c.extract_path"
+    },
+    {
+      "file": "pipeline.yaml",
       "line": 7,
+      "column": 22,
+      "code": "template-not-allowed",
+      "path": "agents.c.fatal_patterns[0]",
+      "message": "${{ }} is not allowed in agents.c.fatal_patterns[0]"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 12,
       "column": 14,
       "code": "template-not-allowed",
       "path": "stages[0].timeout",
@@ -11,7 +27,7 @@
     },
     {
       "file": "pipeline.yaml",
-      "line": 12,
+      "line": 17,
       "column": 20,
       "code": "template-not-allowed",
       "path": "stages[1].output_schema",
@@ -19,11 +35,19 @@
     },
     {
       "file": "pipeline.yaml",
-      "line": 16,
+      "line": 21,
       "column": 20,
       "code": "invalid-output-schema",
       "path": "stages[2].output_schema",
       "message": "output_schema is only allowed with envelope: true"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 26,
+      "column": 28,
+      "code": "template-not-allowed",
+      "path": "stages[3].output_schema.type",
+      "message": "${{ }} is not allowed in stages[3].output_schema.type"
     }
   ]
 }

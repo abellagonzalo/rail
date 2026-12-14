@@ -438,6 +438,9 @@ func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[stri
 		d.skip[v] = true // its ${{ would only follow from this error
 		return nil
 	}
+	if hasTemplate(v) {
+		return nil // a template-not-allowed error; its value checks would follow from it
+	}
 	var raw any
 	if err := v.Decode(&raw); err != nil {
 		d.fail(pos(v), "invalid-output-schema", path, "output_schema must be a JSON object: %v", err)
@@ -810,6 +813,14 @@ func (d *decoder) field(n *yaml.Node, path string) Field {
 	}
 	f.cols = cols
 	return f
+}
+
+// hasTemplate reports whether a scalar in n holds `${{`.
+func hasTemplate(n *yaml.Node) bool {
+	if n.Kind == yaml.ScalarNode {
+		return strings.Contains(n.Value, "${{")
+	}
+	return slices.ContainsFunc(n.Content, hasTemplate)
 }
 
 // templates reports `${{` in every scalar that is not a templated field
