@@ -99,17 +99,6 @@ type decoder struct {
 	skip      map[*yaml.Node]bool // values of unknown fields
 }
 
-// where is the place a stage list sits in, for the placement rules of §5.5.
-type where int
-
-const (
-	atTop          where = iota // the top-level stage list
-	inBody                      // the loop body
-	inLoopHook                  // the loop's on_error / on_needs_human
-	inLoopFinally               // the loop's finally
-	inPipelineHook              // any pipeline hook
-)
-
 func pos(n *yaml.Node) Pos { return Pos{n.Line, n.Column} }
 
 func (d *decoder) fail(p Pos, code, path, format string, args ...any) {
@@ -192,16 +181,16 @@ func (d *decoder) pipeline(n *yaml.Node, p *Pipeline) {
 	}
 	d.ids = map[string]bool{}
 	if v, ok := d.required(m, n, "", "stages"); ok {
-		p.Stages = d.stages(v, "stages", atTop)
+		p.Stages = d.stages(v, "stages", PlaceTop)
 	}
-	p.OnError = d.hook(m, HookOnError, "", inPipelineHook, false)
-	p.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, "", inPipelineHook, false)
-	p.Finally = d.hook(m, HookFinally, "", inPipelineHook, false)
+	p.OnError = d.hook(m, HookOnError, "", PlacePipelineOnError, false)
+	p.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, "", PlacePipelineOnNeedsHuman, false)
+	p.Finally = d.hook(m, HookFinally, "", PlacePipelineFinally, false)
 }
 
 // hook decodes the hook named key of m, if present. withThen allows `then`.
 // A hook's `stages` may be empty or absent (§3.2).
-func (d *decoder) hook(m map[string]*yaml.Node, key, parent string, w where, withThen bool) *Hook {
+func (d *decoder) hook(m map[string]*yaml.Node, key, parent string, w Placement, withThen bool) *Hook {
 	n, ok := m[key]
 	if !ok {
 		return nil
@@ -235,7 +224,7 @@ func (d *decoder) hook(m map[string]*yaml.Node, key, parent string, w where, wit
 }
 
 // stages decodes a non-empty stage list.
-func (d *decoder) stages(n *yaml.Node, path string, w where) []Stage {
+func (d *decoder) stages(n *yaml.Node, path string, w Placement) []Stage {
 	if n.Kind != yaml.SequenceNode {
 		d.fail(pos(n), "wrong-type", path, "stages must be a list")
 		return nil
@@ -246,7 +235,7 @@ func (d *decoder) stages(n *yaml.Node, path string, w where) []Stage {
 	return d.stageList(n, path, w)
 }
 
-func (d *decoder) stageList(n *yaml.Node, path string, w where) []Stage {
+func (d *decoder) stageList(n *yaml.Node, path string, w Placement) []Stage {
 	var out []Stage
 	for i, item := range n.Content {
 		if s, ok := d.stage(item, fmt.Sprintf("%s[%d]", path, i), w); ok {
@@ -282,7 +271,7 @@ var allStageFields = func() []string {
 
 var actions = []string{ActionBreak, ActionNextIteration, ActionAbort}
 
-func (d *decoder) stage(n *yaml.Node, path string, w where) (Stage, bool) {
+func (d *decoder) stage(n *yaml.Node, path string, w Placement) (Stage, bool) {
 	if n.Kind != yaml.MappingNode {
 		d.fail(pos(n), "wrong-type", path, "a stage must be a mapping")
 		return Stage{}, false
@@ -466,7 +455,7 @@ func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[stri
 	return obj
 }
 
-func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w where, s *Stage) {
+func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w Placement, s *Stage) {
 	if v, ok := d.required(m, n, path, "action"); ok {
 		apath := join(path, "action")
 		if v.Kind != yaml.ScalarNode || !slices.Contains(actions, v.Value) {
@@ -474,11 +463,11 @@ func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w 
 		} else {
 			s.Action = v.Value
 			switch {
-			case w == inLoopFinally:
+			case w == PlaceLoopFinally:
 				d.fail(pos(v), "control-placement", apath, "control stages are not allowed in a loop's finally")
-			case w == inPipelineHook:
+			case w.InPipelineHook():
 				d.fail(pos(v), "control-placement", apath, "control stages are not allowed in pipeline hooks")
-			case w == atTop && s.Action != ActionAbort:
+			case w == PlaceTop && s.Action != ActionAbort:
 				d.fail(pos(v), "control-placement", apath, "action %q is not allowed at the top level", s.Action)
 			}
 		}
@@ -488,9 +477,9 @@ func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w 
 	}
 }
 
-func (d *decoder) loop(n *yaml.Node, m map[string]*yaml.Node, path string, w where, s *Stage) {
+func (d *decoder) loop(n *yaml.Node, m map[string]*yaml.Node, path string, w Placement, s *Stage) {
 	switch {
-	case w != atTop:
+	case w != PlaceTop:
 		d.fail(pos(n), "loop-placement", path, "a loop is only allowed at the top level")
 	case d.loops > 0:
 		d.fail(pos(n), "loop-placement", path, "only one loop is allowed per pipeline")
@@ -505,11 +494,11 @@ func (d *decoder) loop(n *yaml.Node, m map[string]*yaml.Node, path string, w whe
 		}
 	}
 	if v, ok := d.required(m, n, path, "stages"); ok {
-		s.Stages = d.stages(v, join(path, "stages"), inBody)
+		s.Stages = d.stages(v, join(path, "stages"), PlaceLoopBody)
 	}
-	s.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, path, inLoopHook, true)
-	s.OnError = d.hook(m, HookOnError, path, inLoopHook, true)
-	s.Finally = d.hook(m, HookFinally, path, inLoopFinally, false)
+	s.OnNeedsHuman = d.hook(m, HookOnNeedsHuman, path, PlaceLoopOnNeedsHuman, true)
+	s.OnError = d.hook(m, HookOnError, path, PlaceLoopOnError, true)
+	s.Finally = d.hook(m, HookFinally, path, PlaceLoopFinally, false)
 }
 
 func (d *decoder) inputs(n *yaml.Node, path string) []Input {
