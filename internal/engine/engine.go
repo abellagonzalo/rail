@@ -52,6 +52,9 @@ var exitCodes = map[string]int{
 	RunInterrupted: 130,
 }
 
+// ExitCode is the exit code of a run that ends with status (§2.1).
+func ExitCode(status string) int { return exitCodes[status] }
+
 // Iteration exits and loop exits (§5.4).
 const (
 	ExitEnd           = "end"
@@ -126,7 +129,7 @@ const (
 // finally hooks run and fails the run (§5.8).
 func Run(ctx context.Context, cfg Config, ports Ports) Outcome {
 	if interruptPending(ports.Interrupts) {
-		return Outcome{Status: RunInterrupted, ExitCode: exitCodes[RunInterrupted], NotStarted: true}
+		return Outcome{Status: RunInterrupted, ExitCode: ExitCode(RunInterrupted), NotStarted: true}
 	}
 	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}, force: make(chan struct{})}
 	r.interruptCtx, r.cancelInterrupt = context.WithCancel(context.Background())
@@ -650,7 +653,7 @@ func iterationValue(sc placement) any {
 func (r *run) finish(status string) Outcome {
 	finishedAt := r.ports.Clock.Now()
 	fin := FormatTime(finishedAt)
-	code := exitCodes[status]
+	code := ExitCode(status)
 	if r.isInterrupted() {
 		r.mu.Lock()
 		sig := r.signals[0]
@@ -661,7 +664,7 @@ func (r *run) finish(status string) Outcome {
 	r.state.ExitCode = &code
 	r.state.FinishedAt = &fin
 	if !r.save() && status != RunInterrupted {
-		status, code = RunFailed, exitCodes[RunFailed]
+		status, code = RunFailed, ExitCode(RunFailed)
 		r.state.Status, r.state.ExitCode = status, &code
 	}
 	r.emit(finishedAt, EventRunFinished,
