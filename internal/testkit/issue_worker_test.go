@@ -3,9 +3,11 @@ package testkit_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/testkit"
 )
 
@@ -81,9 +83,149 @@ func TestReferencePipelineRunHasNoTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, line := range strings.Split(string(fixture), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "run:") && strings.Contains(line, "${{") {
-			t.Errorf("pipeline.yaml:%d: run pastes a template into the shell: %s", i+1, strings.TrimSpace(line))
+	ids, err := stagesWithTemplatedRun(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		t.Errorf("pipeline.yaml: stage %s pastes a template into run", id)
+	}
+}
+
+// TestStagesWithTemplatedRun checks stagesWithTemplatedRun finds a
+// templated run wherever a stage can sit, written on one line or as a
+// block scalar.
+func TestStagesWithTemplatedRun(t *testing.T) {
+	const header = "version: 1\nname: p\n"
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"none", header + `
+stages:
+  - id: a
+    type: deterministic
+    env: { X: "${{ run.id }}" }
+    run: |
+      echo "$X"
+`, nil},
+		{"top-level one line", header + `
+stages:
+  - id: a
+    type: deterministic
+    run: echo "${{ run.id }}"
+`, []string{"a"}},
+		{"top-level block", header + `
+stages:
+  - id: a
+    type: deterministic
+    run: |
+      echo hi
+      echo "${{ run.id }}"
+`, []string{"a"}},
+		{"loop body", header + `
+stages:
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: b
+        type: deterministic
+        run: |
+          echo "${{ run.id }}"
+`, []string{"b"}},
+		{"loop hooks", header + `
+stages:
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: b
+        type: deterministic
+        run: "true"
+    on_needs_human:
+      stages:
+        - id: h1
+          type: deterministic
+          run: >
+            echo "${{ trigger.message }}"
+    on_error:
+      stages:
+        - id: h2
+          type: deterministic
+          run: |
+            echo "${{ trigger.message }}"
+    finally:
+      stages:
+        - id: h3
+          type: deterministic
+          run: |
+            echo "${{ run.id }}"
+`, []string{"h1", "h2", "h3"}},
+		{"pipeline hooks", header + `
+stages:
+  - id: a
+    type: deterministic
+    run: "true"
+on_needs_human:
+  stages:
+    - id: h1
+      type: deterministic
+      run: |
+        echo "${{ trigger.message }}"
+on_error:
+  stages:
+    - id: h2
+      type: deterministic
+      run: |
+        echo "${{ trigger.message }}"
+finally:
+  stages:
+    - id: h3
+      type: deterministic
+      run: |
+        echo "${{ run.id }}"
+`, []string{"h1", "h2", "h3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := stagesWithTemplatedRun([]byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// stagesWithTemplatedRun decodes a pipeline and returns the id of every stage
+// (top-level, in a loop body, or in a hook at either level) whose run
+// contains "${{".
+func stagesWithTemplatedRun(src []byte) ([]string, error) {
+	p, errs := pipeline.Decode(src)
+	if errs != nil {
+		return nil, errs
+	}
+	var ids []string
+	var walk func([]pipeline.Stage)
+	hooks := func(hs ...*pipeline.Hook) {
+		for _, h := range hs {
+			if h != nil {
+				walk(h.Stages)
+			}
 		}
 	}
+	walk = func(stages []pipeline.Stage) {
+		for _, s := range stages {
+			if strings.Contains(s.Run, "${{") {
+				ids = append(ids, s.ID)
+			}
+			walk(s.Stages)
+			hooks(s.OnNeedsHuman, s.OnError, s.Finally)
+		}
+	}
+	walk(p.Stages)
+	hooks(p.OnNeedsHuman, p.OnError, p.Finally)
+	return ids, nil
 }
