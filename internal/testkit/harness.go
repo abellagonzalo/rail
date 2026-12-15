@@ -228,9 +228,16 @@ func RunCase(t *testing.T, caseDir string) {
 // logged, not failed.
 func CheckTracked(t testing.TB, dir, prefix string) {
 	t.Helper()
+	checkTracked(t, dir, prefix, *Update)
+}
+
+// checkTracked is CheckTracked with the -update mode passed in, so tests
+// can cover both modes without writing to the shared Update flag.
+func checkTracked(t testing.TB, dir, prefix string, update bool) {
+	t.Helper()
 	untracked, inGit, err := untrackedFiles(dir)
 	if err != nil {
-		if *Update {
+		if update {
 			t.Logf("could not check files are tracked by git: %v", err)
 			return
 		}
@@ -240,7 +247,7 @@ func CheckTracked(t testing.TB, dir, prefix string) {
 		t.Log("not in a git work tree (or no git): not checking files are tracked")
 		return
 	}
-	if *Update {
+	if update {
 		if len(untracked) > 0 {
 			named := make([]string, len(untracked))
 			for i, f := range untracked {

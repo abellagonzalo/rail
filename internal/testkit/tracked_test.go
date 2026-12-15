@@ -86,7 +86,7 @@ func TestUntrackedFilesNoGit(t *testing.T) {
 	}
 }
 
-// recordTB records what CheckTracked reports instead of failing the test.
+// recordTB records what checkTracked reports instead of failing the test.
 type recordTB struct {
 	testing.TB
 	errors []string
@@ -118,7 +118,7 @@ func TestCheckTrackedValidateCase(t *testing.T) {
 	writeTestFile(t, filepath.Join(caseDir, "expected.json"), "{}\n")
 
 	rec := &recordTB{TB: t}
-	CheckTracked(rec, caseDir, "case file ")
+	checkTracked(rec, caseDir, "case file ", false)
 	want := []string{"case file expected.json is not tracked by git (untracked or ignored): git add it, or fix the ignore rule"}
 	if !reflect.DeepEqual(rec.errors, want) {
 		t.Errorf("errors = %q, want %q", rec.errors, want)
@@ -126,7 +126,7 @@ func TestCheckTrackedValidateCase(t *testing.T) {
 
 	runGit(t, repo, "add", ".")
 	rec = &recordTB{TB: t}
-	CheckTracked(rec, caseDir, "case file ")
+	checkTracked(rec, caseDir, "case file ", false)
 	if rec.errors != nil {
 		t.Errorf("errors with every file tracked = %q, want none", rec.errors)
 	}
@@ -139,7 +139,7 @@ func TestCheckTrackedOutsideGit(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "expected.json"), "{}\n")
 
 	rec := &recordTB{TB: t}
-	CheckTracked(rec, dir, "case file ")
+	checkTracked(rec, dir, "case file ", false)
 	if rec.errors != nil {
 		t.Errorf("errors outside git = %q, want none", rec.errors)
 	}
@@ -158,11 +158,9 @@ func TestCheckTrackedUpdate(t *testing.T) {
 	caseDir := filepath.Join(repo, "new-case")
 	writeTestFile(t, filepath.Join(caseDir, "pipeline.yaml"), "version: 1\n")
 	writeTestFile(t, filepath.Join(caseDir, "expected.json"), "{}\n")
-	defer func(old bool) { *Update = old }(*Update)
-	*Update = true
 
 	rec := &recordTB{TB: t}
-	CheckTracked(rec, caseDir, "case file ")
+	checkTracked(rec, caseDir, "case file ", true)
 	if rec.errors != nil {
 		t.Errorf("errors under -update = %q, want none", rec.errors)
 	}
@@ -183,11 +181,9 @@ func TestCheckTrackedUpdateGitError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	defer func(old bool) { *Update = old }(*Update)
-	*Update = true
 
 	rec := &recordTB{TB: t}
-	CheckTracked(rec, dir, "case file ")
+	checkTracked(rec, dir, "case file ", true)
 	if rec.errors != nil {
 		t.Errorf("errors under -update = %q, want none", rec.errors)
 	}
@@ -202,11 +198,9 @@ func TestCheckTrackedUpdateOutsideGit(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	writeTestFile(t, filepath.Join(dir, "expected.json"), "{}\n")
-	defer func(old bool) { *Update = old }(*Update)
-	*Update = true
 
 	rec := &recordTB{TB: t}
-	CheckTracked(rec, dir, "case file ")
+	checkTracked(rec, dir, "case file ", true)
 	if rec.errors != nil {
 		t.Errorf("errors under -update = %q, want none", rec.errors)
 	}
