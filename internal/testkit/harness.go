@@ -37,6 +37,9 @@ var (
 	buildOnce sync.Once
 	binDir    string
 	buildErr  error
+	// mainCalled is set by Main before the tests run: Rail refuses to
+	// build without it, since nothing would remove the build directory.
+	mainCalled bool
 )
 
 // ModuleRoot returns the repository root (the directory holding go.mod).
@@ -52,9 +55,20 @@ func ModuleRoot(t testing.TB) string {
 // Rail builds the rail binary once per test process and returns its path.
 // The binaries go into a rail-bin-* directory under $TMPDIR, which Main
 // removes once the tests have finished: a package that uses the harness
-// must call Main from its TestMain, or that directory is left behind.
+// must call Main from its TestMain, or that directory is left behind. Rail
+// checks this: without Main it fails the test and builds nothing.
 func Rail(t testing.TB) string {
 	t.Helper()
+	return rail(t, mainCalled)
+}
+
+// rail is Rail with whether Main was called passed in, so tests can cover
+// the missing-Main case in a package that does call Main.
+func rail(t testing.TB, mainCalled bool) string {
+	t.Helper()
+	if !mainCalled {
+		t.Fatal("testkit.Rail: call testkit.Main(m) from this package's TestMain, or the build directory leaks")
+	}
 	root := ModuleRoot(t)
 	buildOnce.Do(func() {
 		binDir, buildErr = os.MkdirTemp("", "rail-bin-")
@@ -384,13 +398,14 @@ func compare(t *testing.T, got, want map[string]string) {
 
 // Main runs the package's tests, removes the build directory Rail made (if
 // it made one) and exits with the tests' code. Every package that uses the
-// harness calls it from its TestMain:
+// harness calls it from its TestMain, and Rail fails the test if it did not:
 //
 //	func TestMain(m *testing.M) { testkit.Main(m) }
 //
 // A test process that is killed, or that panics, may still leave the
 // directory behind.
 func Main(m *testing.M) {
+	mainCalled = true
 	code := m.Run()
 	if binDir != "" {
 		if err := os.RemoveAll(binDir); err != nil {
