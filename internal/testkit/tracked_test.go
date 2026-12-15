@@ -171,3 +171,46 @@ func TestCheckTrackedUpdate(t *testing.T) {
 		t.Errorf("logs = %q, want %q", rec.logs, want)
 	}
 }
+
+// Under -update a git failure does not fail the test, but the log says the
+// check could not run.
+func TestCheckTrackedUpdateGitError(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "expected.json"), "{}\n")
+	bin := t.TempDir()
+	writeTestFile(t, filepath.Join(bin, "git"), "#!/bin/sh\necho 'fatal: detected dubious ownership' >&2\nexit 128\n")
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	defer func(old bool) { *Update = old }(*Update)
+	*Update = true
+
+	rec := &recordTB{TB: t}
+	CheckTracked(rec, dir, "case file ")
+	if rec.errors != nil {
+		t.Errorf("errors under -update = %q, want none", rec.errors)
+	}
+	want := []string{"could not check files are tracked by git: git rev-parse: exit status 128: fatal: detected dubious ownership"}
+	if !reflect.DeepEqual(rec.logs, want) {
+		t.Errorf("logs = %q, want %q", rec.logs, want)
+	}
+}
+
+// Under -update, outside a git work tree, the log says the check is skipped.
+func TestCheckTrackedUpdateOutsideGit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	writeTestFile(t, filepath.Join(dir, "expected.json"), "{}\n")
+	defer func(old bool) { *Update = old }(*Update)
+	*Update = true
+
+	rec := &recordTB{TB: t}
+	CheckTracked(rec, dir, "case file ")
+	if rec.errors != nil {
+		t.Errorf("errors under -update = %q, want none", rec.errors)
+	}
+	if want := []string{"not in a git work tree (or no git): not checking files are tracked"}; !reflect.DeepEqual(rec.logs, want) {
+		t.Errorf("logs = %q, want %q", rec.logs, want)
+	}
+}

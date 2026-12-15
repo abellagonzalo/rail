@@ -224,25 +224,30 @@ func RunCase(t *testing.T, caseDir string) {
 // checkout. Each file is named as prefix followed by its slash-separated
 // path relative to dir. It checks nothing outside a git work tree or
 // without git. Under -update, files just written are untracked until
-// committed: it only lists them in the test log, and ignores git failures.
+// committed: it only lists them in the test log, and a git failure is only
+// logged, not failed.
 func CheckTracked(t testing.TB, dir, prefix string) {
 	t.Helper()
 	untracked, inGit, err := untrackedFiles(dir)
+	if err != nil {
+		if *Update {
+			t.Logf("could not check files are tracked by git: %v", err)
+			return
+		}
+		t.Fatalf("checking files are tracked by git: %v", err)
+	}
+	if !inGit {
+		t.Log("not in a git work tree (or no git): not checking files are tracked")
+		return
+	}
 	if *Update {
-		if err == nil && len(untracked) > 0 {
+		if len(untracked) > 0 {
 			named := make([]string, len(untracked))
 			for i, f := range untracked {
 				named[i] = prefix + f
 			}
 			t.Logf("not tracked by git (git add them): %s", strings.Join(named, ", "))
 		}
-		return
-	}
-	if err != nil {
-		t.Fatalf("checking files are tracked by git: %v", err)
-	}
-	if !inGit {
-		t.Log("not in a git work tree (or no git): not checking files are tracked")
 		return
 	}
 	for _, f := range untracked {
