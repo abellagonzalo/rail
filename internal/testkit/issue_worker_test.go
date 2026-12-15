@@ -1,12 +1,14 @@
 package testkit_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/abellagonzalo/rail/internal/expr"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/testkit"
 )
@@ -92,11 +94,13 @@ func TestReferencePipelineRunHasNoTemplates(t *testing.T) {
 	}
 }
 
+// header opens every pipeline in the stagesWithTemplatedRun tests.
+const header = "version: 1\nname: p\n"
+
 // TestStagesWithTemplatedRun checks stagesWithTemplatedRun finds a
 // templated run wherever a stage can sit, written on one line or as a
-// block scalar.
+// block scalar, and does not count the escape $${{ as a template.
 func TestStagesWithTemplatedRun(t *testing.T) {
-	const header = "version: 1\nname: p\n"
 	for _, tc := range []struct {
 		name, src string
 		want      []string
@@ -109,6 +113,20 @@ stages:
     run: |
       echo "$X"
 `, nil},
+		{"escape only", header + `
+stages:
+  - id: a
+    type: deterministic
+    run: echo '$${{ not a template }}'
+`, nil},
+		{"escape and template", header + `
+stages:
+  - id: a
+    type: deterministic
+    run: |
+      echo '$${{ not a template }}'
+      echo "${{ run.id }}"
+`, []string{"a"}},
 		{"top-level one line", header + `
 stages:
   - id: a
@@ -199,15 +217,36 @@ finally:
 	}
 }
 
+// TestStagesWithTemplatedRunRejectsBadTemplate checks a run the template
+// scanner cannot read is an error, not a silent pass.
+func TestStagesWithTemplatedRunRejectsBadTemplate(t *testing.T) {
+	src := header + `
+stages:
+  - id: a
+    type: deterministic
+    run: echo "${{ run.id"
+`
+	ids, err := stagesWithTemplatedRun([]byte(src))
+	if err == nil {
+		t.Fatalf("got %q and no error, want an error", ids)
+	}
+	if !strings.Contains(err.Error(), "stage a") {
+		t.Errorf("error %q does not name stage a", err)
+	}
+}
+
 // stagesWithTemplatedRun decodes a pipeline and returns the id of every stage
-// (top-level, in a loop body, or in a hook at either level) whose run
-// contains "${{".
+// (top-level, in a loop body, or in a hook at either level) whose run holds
+// a ${{ }} template. It asks expr.Templates, so the escape $${{ (a literal
+// ${{, spec §4.6) does not count, and a run the template scanner rejects is
+// an error rather than a pass.
 func stagesWithTemplatedRun(src []byte) ([]string, error) {
 	p, errs := pipeline.Decode(src)
 	if errs != nil {
 		return nil, errs
 	}
 	var ids []string
+	var scanErr error
 	var walk func([]pipeline.Stage)
 	hooks := func(hs ...*pipeline.Hook) {
 		for _, h := range hs {
@@ -218,7 +257,11 @@ func stagesWithTemplatedRun(src []byte) ([]string, error) {
 	}
 	walk = func(stages []pipeline.Stage) {
 		for _, s := range stages {
-			if strings.Contains(s.Run, "${{") {
+			ts, err := expr.Templates(s.Run)
+			if err != nil && scanErr == nil {
+				scanErr = fmt.Errorf("stage %s: run: %w", s.ID, err)
+			}
+			if len(ts) > 0 {
 				ids = append(ids, s.ID)
 			}
 			walk(s.Stages)
@@ -227,5 +270,8 @@ func stagesWithTemplatedRun(src []byte) ([]string, error) {
 	}
 	walk(p.Stages)
 	hooks(p.OnNeedsHuman, p.OnError, p.Finally)
+	if scanErr != nil {
+		return nil, scanErr
+	}
 	return ids, nil
 }
