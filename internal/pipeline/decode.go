@@ -636,12 +636,6 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 			p.Fields[k] = d.field(v, join(path, k))
 		}
 	}
-	if v, ok := m["fatal_patterns"]; ok && v.Kind == yaml.SequenceNode {
-		for i, item := range v.Content {
-			ipath := fmt.Sprintf("%s[%d]", join(path, "fatal_patterns"), i)
-			p.FatalPatternFields = append(p.FatalPatternFields, d.field(item, ipath))
-		}
-	}
 	if v, ok := m["prompt_via"]; ok {
 		if v.Kind != yaml.ScalarNode || !slices.Contains(promptVias, v.Value) {
 			d.fail(pos(v), "wrong-type", join(path, "prompt_via"), "prompt_via must be one of %s", strings.Join(promptVias, ", "))
@@ -674,7 +668,7 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 		}
 	}
 	if v, ok := m["fatal_patterns"]; ok {
-		p.FatalPatterns = d.strings(v, join(path, "fatal_patterns"), "fatal_patterns")
+		p.FatalPatterns = d.stringFields(v, join(path, "fatal_patterns"), "fatal_patterns")
 	}
 	if v, ok := m["max_repair_retries"]; ok {
 		i, err := strconv.Atoi(v.Value)
@@ -725,17 +719,32 @@ func (d *decoder) command(n *yaml.Node, path, key, promptVia string) []string {
 
 // strings decodes a list of strings; nil when n is not one.
 func (d *decoder) strings(n *yaml.Node, path, key string) []string {
+	fs := d.stringFields(n, path, key)
+	if fs == nil {
+		return nil
+	}
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.Value
+	}
+	return out
+}
+
+// stringFields decodes a list of strings, each located; nil when n is not
+// one.
+func (d *decoder) stringFields(n *yaml.Node, path, key string) []Field {
 	if n.Kind != yaml.SequenceNode {
 		d.fail(pos(n), "wrong-type", path, "%s must be a list of strings", key)
 		return nil
 	}
-	out := []string{}
+	out := []Field{}
 	for i, item := range n.Content {
+		ipath := fmt.Sprintf("%s[%d]", path, i)
 		if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
-			d.fail(pos(item), "wrong-type", fmt.Sprintf("%s[%d]", path, i), "%s must be a list of strings", key)
+			d.fail(pos(item), "wrong-type", ipath, "%s must be a list of strings", key)
 			return nil
 		}
-		out = append(out, item.Value)
+		out = append(out, d.field(item, ipath))
 	}
 	return out
 }

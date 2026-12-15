@@ -143,12 +143,11 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 			c.fail(f.At(0), "selector-syntax", f.Path, "%s does not compile: %v", sel.key, err)
 		}
 	}
-	for i, re := range p.FatalPatterns {
-		f := p.FatalPatternFields[i]
-		if strings.Contains(re, "${{") {
+	for _, f := range p.FatalPatterns {
+		if strings.Contains(f.Value, "${{") {
 			continue
 		}
-		if _, err := regexp.Compile(re); err != nil {
+		if _, err := regexp.Compile(f.Value); err != nil {
 			c.fail(f.At(0), "regex-syntax", f.Path, "fatal pattern does not compile: %v", err)
 		}
 	}

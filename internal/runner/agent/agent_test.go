@@ -102,7 +102,7 @@ func claudeProfile() *pipeline.AgentProfile {
 		SessionIDPath:    ".session_id",
 		ErrorIf:          `.is_error or .subtype != "success"`,
 		ErrorMessagePath: ".result",
-		FatalPatterns:    []string{"usage limit reached"},
+		FatalPatterns:    []pipeline.Field{{Value: "usage limit reached"}},
 		MaxRepairRetries: 1,
 	}
 }

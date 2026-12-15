@@ -53,7 +53,8 @@ func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
 		}
 		*sel.dst = s
 	}
-	for _, pat := range p.FatalPatterns {
+	for _, f := range p.FatalPatterns {
+		pat := f.Value
 		re, err := regexp.Compile(pat)
 		if err != nil {
 			return nil, fmt.Errorf("fatal pattern %q: %v", pat, err)
