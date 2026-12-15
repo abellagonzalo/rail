@@ -240,8 +240,8 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			switch {
 			case len(r.Keys) > 0 && !slices.Contains(allowed, r.Keys[0]):
 				fail("unknown-key", "%s has no key %q (allowed: %s)", root, r.Keys[0], strings.Join(allowed, ", "))
-			case len(r.Keys) == 0 && r.Dynamic:
-				fail("unknown-key", "%s[...] needs a string literal key", root)
+			case dynamicAt(r, 0):
+				fail("unknown-key", "%s", needsLiteral(root, "key"))
 			}
 		}
 		switch r.Root {
@@ -250,8 +250,8 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			switch {
 			case len(r.Keys) > 0 && !c.inputs[r.Keys[0]]:
 				fail("undeclared-input", "input %q is not declared", r.Keys[0])
-			case len(r.Keys) == 0 && r.Dynamic:
-				fail("undeclared-input", "inputs[...] needs a string literal input name")
+			case dynamicAt(r, 0):
+				fail("undeclared-input", "%s", needsLiteral("inputs", "input name"))
 			}
 		case "run":
 			keyOK("run", runKeys)
@@ -275,11 +275,25 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 	}
 }
 
+// dynamicAt reports whether r has exactly depth literal keys followed by
+// a non-literal index, as in inputs[x] (depth 0) or stages.build[x]
+// (depth 1).
+func dynamicAt(r expr.Ref, depth int) bool {
+	return len(r.Keys) == depth && r.Dynamic
+}
+
+// needsLiteral is the message for a read whose index after prefix is not a
+// string literal; what names the missing literal ("key", "input name", ...).
+func needsLiteral(prefix, what string) string {
+	return prefix + "[...] needs a string literal " + what
+}
+
 func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(code, format string, args ...any)) {
+	if dynamicAt(r, 0) {
+		fail("dynamic-stage-index", "%s", needsLiteral("stages", "stage id"))
+		return
+	}
 	if len(r.Keys) == 0 {
-		if r.Dynamic {
-			fail("dynamic-stage-index", "stages[...] needs a string literal stage id")
-		}
 		return
 	}
 	id := r.Keys[0]
@@ -291,8 +305,8 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	switch {
 	case len(r.Keys) > 1 && !slices.Contains(resultKeys, r.Keys[1]):
 		fail("unknown-key", "stages.%s has no key %q (allowed: %s)", id, r.Keys[1], strings.Join(resultKeys, ", "))
-	case len(r.Keys) == 1 && r.Dynamic:
-		fail("unknown-key", "stages.%s[...] needs a string literal key", id)
+	case dynamicAt(r, 1):
+		fail("unknown-key", "%s", needsLiteral("stages."+id, "key"))
 	}
 	switch c.presence(at, to) {
 	case never:
