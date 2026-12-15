@@ -38,10 +38,12 @@ func MergedSchema(outputSchema map[string]any) map[string]any {
 	}}
 }
 
-// BaseSchema is the base envelope schema (§6.2): any status, `output` any
-// object. It is the schema rail gives the agent CLI ({{schema}},
-// {{schema_file}}), since agent CLIs such as Claude Code reject a root
-// anyOf; rail alone enforces output_schema (ADR 0004).
+// BaseSchema is the base envelope schema (§6.2): `status` is one of
+// `completed`, `needs-human` or `error`, and `output` is any object for every
+// status, even `completed` (unlike MergedSchema given an output schema, it
+// does not bind `output` to output_schema). It is the schema rail gives the
+// agent CLI ({{schema}}, {{schema_file}}), since agent CLIs such as Claude
+// Code reject a root anyOf; rail alone enforces output_schema (ADR 0004).
 func BaseSchema() map[string]any {
 	return envelopeSchema(map[string]any{"type": "string", "enum": []any{"completed", "needs-human", "error"}},
 		map[string]any{"type": "object"})
