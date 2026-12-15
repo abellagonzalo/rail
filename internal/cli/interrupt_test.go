@@ -8,11 +8,12 @@ import (
 	"testing"
 )
 
-// An interrupt received before run_started exits 130 and leaves no run
-// directory (§5.7). The interrupt is fed to the channel before the run, so
-// the engine sees it at its first state write, after the run directory was
-// created.
-func TestInterruptBeforeRunStartedLeavesNoRunDirectory(t *testing.T) {
+// chdirToPipeline moves the test into a fresh directory holding
+// pipeline.yaml: stage a touches "ran" and the finally stage f touches
+// "finally-ran", so a test can check that neither ran. It returns the
+// directory.
+func chdirToPipeline(t *testing.T) string {
+	t.Helper()
 	work := t.TempDir()
 	t.Chdir(work)
 	pipeline := "version: 1\nname: demo\nstages:\n  - id: a\n    type: deterministic\n    run: touch ran\n" +
@@ -20,8 +21,34 @@ func TestInterruptBeforeRunStartedLeavesNoRunDirectory(t *testing.T) {
 	if err := os.WriteFile("pipeline.yaml", []byte(pipeline), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return work
+}
+
+// assertNoStageRan fails the test if a chdirToPipeline stage ran in work.
+func assertNoStageRan(t *testing.T, work string) {
+	t.Helper()
+	for _, f := range []string{"ran", "finally-ran"} {
+		if _, err := os.Stat(filepath.Join(work, f)); err == nil {
+			t.Errorf("%s exists: a stage ran", f)
+		}
+	}
+}
+
+// pendingInterrupt returns an interrupt channel already holding a SIGINT,
+// so the engine sees it before run_started.
+func pendingInterrupt() chan string {
 	sigs := make(chan string, 1)
 	sigs <- "SIGINT"
+	return sigs
+}
+
+// An interrupt received before run_started exits 130 and leaves no run
+// directory (§5.7). The interrupt is fed to the channel before the run, so
+// the engine sees it at its first state write, after the run directory was
+// created.
+func TestInterruptBeforeRunStartedLeavesNoRunDirectory(t *testing.T) {
+	work := chdirToPipeline(t)
+	sigs := pendingInterrupt()
 	var stdout, stderr bytes.Buffer
 	code := runWithInterrupts([]string{"pipeline.yaml"}, []string{"RAIL_TEST_RANDOM=a1b2c3"},
 		Stdio{Out: &stdout, Err: &stderr}, sigs)
@@ -39,25 +66,16 @@ func TestInterruptBeforeRunStartedLeavesNoRunDirectory(t *testing.T) {
 	if len(runs) != 0 {
 		t.Errorf("runs/ holds %v, want nothing", runs)
 	}
-	for _, f := range []string{"ran", "finally-ran"} {
-		if _, err := os.Stat(filepath.Join(work, f)); err == nil {
-			t.Errorf("%s exists: a stage ran", f)
-		}
-	}
+	assertNoStageRan(t, work)
 }
 
-// runWithBlockedStateDir runs a one-stage pipeline whose state directory
-// cannot be created: .rail is a regular file, so store.Create fails even when
+// runWithBlockedStateDir runs the chdirToPipeline pipeline with a state
+// directory that cannot be created: .rail is a regular file, so store.Create fails even when
 // the tests run as root. It checks the failure is reported on stderr exactly
 // once and returns the exit code.
 func runWithBlockedStateDir(t *testing.T, interrupts chan string) int {
 	t.Helper()
-	work := t.TempDir()
-	t.Chdir(work)
-	pipeline := "version: 1\nname: demo\nstages:\n  - id: a\n    type: deterministic\n    run: touch ran\n"
-	if err := os.WriteFile("pipeline.yaml", []byte(pipeline), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	work := chdirToPipeline(t)
 	if err := os.WriteFile(".rail", nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -71,18 +89,14 @@ func runWithBlockedStateDir(t *testing.T, interrupts chan string) int {
 	if strings.Count(stderr, "rail: cannot create run directory: ") != 1 || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("stderr = %q, want exactly one cannot-create line", stderr)
 	}
-	if _, err := os.Stat(filepath.Join(work, "ran")); err == nil {
-		t.Error("stage a ran")
-	}
+	assertNoStageRan(t, work)
 	return code
 }
 
 // An interrupt received before run_started exits 130 even when the run
 // directory cannot be created; the create error is still reported (§5.7).
 func TestInterruptBeforeRunStartedWinsOverCreateFailure(t *testing.T) {
-	sigs := make(chan string, 1)
-	sigs <- "SIGINT"
-	code := runWithBlockedStateDir(t, sigs)
+	code := runWithBlockedStateDir(t, pendingInterrupt())
 	if code != 130 {
 		t.Errorf("exit code = %d, want 130", code)
 	}
@@ -100,14 +114,8 @@ func TestCreateFailureWithoutInterruptExits1(t *testing.T) {
 // directory fails: rail still exits 130, reports the failure on stderr
 // exactly once, and the run directory remains.
 func TestInterruptBeforeRunStartedWithFailedRemoval(t *testing.T) {
-	work := t.TempDir()
-	t.Chdir(work)
-	pipeline := "version: 1\nname: demo\nstages:\n  - id: a\n    type: deterministic\n    run: touch ran\n"
-	if err := os.WriteFile("pipeline.yaml", []byte(pipeline), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sigs := make(chan string, 1)
-	sigs <- "SIGINT"
+	work := chdirToPipeline(t)
+	sigs := pendingInterrupt()
 	var stdout, stderr bytes.Buffer
 	code := runWithInterrupts([]string{"pipeline.yaml"},
 		[]string{"RAIL_TEST_RANDOM=a1b2c3", "RAIL_TEST_FAIL_REMOVE=1"},
@@ -133,9 +141,7 @@ func TestInterruptBeforeRunStartedWithFailedRemoval(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(work, ".rail", "runs", runs[0].Name(), "pipeline.yaml")); err != nil {
 		t.Errorf("run directory was emptied: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(work, "ran")); err == nil {
-		t.Error("stage a ran")
-	}
+	assertNoStageRan(t, work)
 }
 
 // RAIL_TEST_FAIL_REMOVE accepts only 1.

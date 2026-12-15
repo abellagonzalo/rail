@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -17,14 +18,16 @@ type seams struct {
 	clock  engine.Clock
 	random string        // run-id suffix
 	grace  time.Duration // both waits of the stop sequence (§7.2)
-	// failRemove makes removing a not-started run's directory fail (§5.7).
-	failRemove bool
+	// removeRunDir deletes a not-started run's directory (§5.7). The
+	// RAIL_TEST_FAIL_REMOVE seam swaps it for one that keeps the directory
+	// and fails.
+	removeRunDir func(*store.Store) error
 }
 
 var hex6 = regexp.MustCompile(`^[0-9a-f]{6}$`)
 
 func readSeams(env []string) (seams, error) {
-	s := seams{clock: realClock{}, grace: proc.DefaultGrace}
+	s := seams{clock: realClock{}, grace: proc.DefaultGrace, removeRunDir: (*store.Store).Remove}
 	vars := map[string]string{}
 	for _, kv := range env {
 		if k, v, ok := strings.Cut(kv, "="); ok {
@@ -49,7 +52,7 @@ func readSeams(env []string) (seams, error) {
 		if v != "1" {
 			return s, fmt.Errorf("invalid RAIL_TEST_FAIL_REMOVE %q: want 1", v)
 		}
-		s.failRemove = true
+		s.removeRunDir = simulatedRemoveFailure
 	}
 	if v, ok := vars["RAIL_TEST_RANDOM"]; ok {
 		if !hex6.MatchString(v) {
@@ -64,6 +67,12 @@ func readSeams(env []string) (seams, error) {
 		s.random = r
 	}
 	return s, nil
+}
+
+// simulatedRemoveFailure keeps the run directory and reports a failure. The event log
+// is closed by the caller's deferred Close.
+func simulatedRemoveFailure(*store.Store) error {
+	return errors.New("simulated failure (RAIL_TEST_FAIL_REMOVE)")
 }
 
 type realClock struct{}
