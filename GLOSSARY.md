@@ -113,6 +113,10 @@ _Avoid_: Context (that is what expressions see while the run is live)
 The append-only, ordered record of what happened during a run, one event per line, from run start to run finish.
 _Avoid_: Log (logs are a stage's raw prompt and output streams)
 
+**Progress line**:
+The line `rail run` prints on stderr for an event that has one (run start and finish, stage start and finish, interrupt), whether or not the event log accepted that event.
+_Avoid_: Log line, event line (the event itself is what the event log holds)
+
 **Store error**:
 A failure to write the run state or the event log during a run. Like an interrupt, it stops the work and skips every `on_error` and `on_needs_human` hook, but the `finally` hooks still run, and the run ends as failed. rail keeps trying to write the records, so they can recover once the cause goes away.
 _Avoid_: Stage error (a store error is rail's own failure, not the pipeline's)
