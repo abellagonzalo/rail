@@ -37,7 +37,7 @@ func TestFieldPositionsPointInsideSingleLineScalars(t *testing.T) {
 		{s.Fields["cwd"], 4, pipeline.Pos{Line: 15, Column: 10}, "stages[0].cwd", false},
 		{p.Stages[1].Fields["message"], 8, pipeline.Pos{Line: 20, Column: 14}, "stages[1].message", false},
 		{p.Agents["c"].Fields["error_if"], 8, pipeline.Pos{Line: 6, Column: 25}, "agents.c.error_if", true},
-		{p.Agents["c"].FatalPatternFields[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]", true},
+		{p.Agents["c"].FatalPatterns[1], 1, pipeline.Pos{Line: 7, Column: 31}, "agents.c.fatal_patterns[1]", true},
 	} {
 		if got := tc.f.At(tc.offset); got != tc.want || tc.f.Path != tc.path {
 			t.Errorf("%s @%d: got %v %s, want %v", tc.path, tc.offset, got, tc.f.Path, tc.want)

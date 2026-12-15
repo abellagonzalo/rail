@@ -50,7 +50,7 @@ stages:
 	if c.Name != "claude" || strings.Join(c.Cmd, " ") != "claude -p --json-schema {{schema}}" || len(c.ResumeCmd) != 5 ||
 		c.PromptVia != "stdin" || !c.InjectSchema || c.Env["CLAUDE_X"] != "1" || c.ExtractPath != ".structured_output" ||
 		c.SessionIDPath != ".session_id" || c.ErrorIf != ".is_error" || c.ErrorMessagePath != ".result" ||
-		len(c.FatalPatterns) != 1 || c.MaxRepairRetries != 2 {
+		len(c.FatalPatterns) != 1 || c.FatalPatterns[0].Value != "usage limit reached" || c.MaxRepairRetries != 2 {
 		t.Errorf("claude = %+v", c)
 	}
 	plain := p.Agents["plain"]
