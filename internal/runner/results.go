@@ -39,8 +39,6 @@ func Stopped(res ProcResult, timeout time.Duration) (engine.StageResult, bool) {
 		return engine.StageResult{}, false
 	}
 	out := Failure(StopReason(res.Stops[len(res.Stops)-1].Cause, timeout))
-	for _, st := range res.Stops {
-		out.Stops = append(out.Stops, engine.Stop{Step: st.Step, Cause: st.Cause})
-	}
+	out.Stops = append(out.Stops, res.Stops...)
 	return out, true
 }
