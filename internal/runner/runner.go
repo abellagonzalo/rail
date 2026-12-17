@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/abellagonzalo/rail/internal/engine"
 )
 
 // Process starts one subprocess and waits for it (spec §7). The real
@@ -38,11 +40,10 @@ type ProcResult struct {
 	Stops    []Stop // the signals rail sent the group, in order
 }
 
-// Stop is one step of the stop sequence: a `stage_stop` event (§8.4).
-type Stop struct {
-	Step  string // StepSIGTERM or StepSIGKILL
-	Cause string // CauseTimeout or CauseInterrupt
-}
+// Stop is one step of the stop sequence: a `stage_stop` event (§8.4). It is
+// the engine's type, so a step reaches the stage result unconverted; Step is
+// StepSIGTERM or StepSIGKILL, Cause is CauseTimeout or CauseInterrupt.
+type Stop = engine.Stop
 
 // Stop steps and causes.
 const (
