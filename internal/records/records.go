@@ -2,7 +2,10 @@
 // written to state.json (§8.3) and the events of events.jsonl (§8.4).
 package records
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // SchemaVersion is the version of state.json and events.jsonl.
 const SchemaVersion = 1
@@ -85,4 +88,14 @@ type Result struct {
 	Output    any     `json:"output"`
 	SessionID *string `json:"session_id"`
 	Reason    *string `json:"reason"`
+}
+
+// ParseState decodes a run state as written to state.json. It does not
+// check schema_version.
+func ParseState(b []byte) (State, error) {
+	var st State
+	if err := json.Unmarshal(b, &st); err != nil {
+		return State{}, err
+	}
+	return st, nil
 }

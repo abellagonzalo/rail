@@ -1,12 +1,11 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -74,30 +73,30 @@ func statusCommand(args []string, stdio Stdio) int {
 		fmt.Fprintf(stdio.Err, "rail: "+format+"\n", a...)
 		return code
 	}
-	// A run id is a single path element; anything else names no run.
-	if sa.runID == "." || sa.runID == ".." || strings.ContainsRune(sa.runID, filepath.Separator) {
-		return fail(exitUsage, "unknown run id %s", sa.runID)
-	}
-
 	wd, err := os.Getwd()
 	if err != nil {
 		return fail(engine.ExitCode(records.RunFailed), "%v", err)
 	}
-	file := store.StateFile(abs(wd, sa.stateDir), sa.runID)
-	raw, err := os.ReadFile(file)
-	if errors.Is(err, os.ErrNotExist) {
+	stateDir := abs(wd, sa.stateDir)
+	raw, err := store.ReadState(stateDir, sa.runID)
+	if errors.Is(err, store.ErrUnknownRun) {
 		return fail(exitUsage, "unknown run id %s", sa.runID)
 	}
 	if err != nil {
-		return fail(exitUsage, "cannot read %s: %v", file, pathCause(err))
+		var pe *fs.PathError // ReadState's only other error
+		if !errors.As(err, &pe) {
+			return fail(exitUsage, "%v", err)
+		}
+		return fail(exitUsage, "cannot read %s: %v", pe.Path, pathCause(err))
 	}
 	if sa.asJSON {
 		_, _ = stdio.Out.Write(raw)
 		return 0
 	}
-	var st records.State
-	if err := json.Unmarshal(raw, &st); err != nil {
-		return fail(exitUsage, "cannot parse %s: %v", file, err)
+	st, err := records.ParseState(raw)
+	if err != nil {
+		// §2.4 names the file; ReadState accepted the run id, so this is it.
+		return fail(exitUsage, "cannot parse %s: %v", store.StateFile(stateDir, sa.runID), err)
 	}
 	writeStatus(stdio.Out, st)
 	return 0
