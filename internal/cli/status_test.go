@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // A running run whose recorded pid is alive prints `status running`,
@@ -15,15 +15,15 @@ import (
 // no ` exit=`.
 func TestWriteStatusRunningLivePID(t *testing.T) {
 	end := "end"
-	st := engine.State{
+	st := records.State{
 		RunID:     "20261212T143005Z-a1b2c3",
 		PID:       os.Getpid(),
-		Pipeline:  engine.PipelineRef{Name: "issue-worker"},
-		Status:    engine.RunRunning,
+		Pipeline:  records.PipelineRef{Name: "issue-worker"},
+		Status:    records.RunRunning,
 		StartedAt: "2026-12-12T14:30:05.123Z",
-		Stages: []engine.StageRecord{
-			{ID: "setup", Result: &engine.Result{Status: "completed"}},
-			{ID: "process_queue", Iterations: []engine.IterationRecord{
+		Stages: []records.StageRecord{
+			{ID: "setup", Result: &records.Result{Status: "completed"}},
+			{ID: "process_queue", Iterations: []records.IterationRecord{
 				{Iteration: 1, Exit: &end},
 				{Iteration: 2},
 			}},

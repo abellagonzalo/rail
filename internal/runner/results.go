@@ -4,11 +4,12 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // ErrorResult is an error result with the given reason and message.
-func ErrorResult(reason, msg string) engine.Result {
-	return engine.Result{Status: engine.StatusError, Message: msg, Reason: &reason}
+func ErrorResult(reason, msg string) records.Result {
+	return records.Result{Status: engine.StatusError, Message: msg, Reason: &reason}
 }
 
 // Failure is an error stage result with the given reason and message.

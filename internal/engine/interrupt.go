@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // Interrupts (§5.7, ADR 0003).
@@ -39,8 +40,8 @@ func (r *run) watchInterrupts() (stop func()) {
 				r.mu.Lock()
 				r.signals = append(r.signals, sig)
 				n := len(r.signals)
-				r.emitLocked(r.ports.Clock.Now(), EventInterruptReceived,
-					Field{"signal", sig}, Field{"count", n})
+				r.emitLocked(r.ports.Clock.Now(), records.EventInterruptReceived,
+					records.Field{Key: "signal", Value: sig}, records.Field{Key: "count", Value: n})
 				switch n {
 				case 1:
 					r.cancelInterrupt()
@@ -87,9 +88,9 @@ func (r *run) interruptMessage() string {
 }
 
 // interruptedResult is the result of a loop an interrupt ended.
-func (r *run) interruptedResult() Result {
+func (r *run) interruptedResult() records.Result {
 	reason := ReasonInterrupted
-	return Result{Status: StatusError, Message: r.interruptMessage(), Reason: &reason}
+	return records.Result{Status: StatusError, Message: r.interruptMessage(), Reason: &reason}
 }
 
 // syncRun refreshes `run` before an expression is read (§4.2): outside the
@@ -99,9 +100,9 @@ func (r *run) syncRun() {
 	if r.runDecided {
 		return
 	}
-	status := RunRunning
+	status := records.RunRunning
 	if r.isInterrupted() {
-		status = RunInterrupted
+		status = records.RunInterrupted
 	}
 	r.context[pipeline.RootRun] = runValue(status, "")
 }

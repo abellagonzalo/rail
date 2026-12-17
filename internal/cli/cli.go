@@ -15,6 +15,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/proc"
+	"github.com/abellagonzalo/rail/internal/records"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
 	"github.com/abellagonzalo/rail/internal/runner/shell"
 	"github.com/abellagonzalo/rail/internal/store"
@@ -165,7 +166,7 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 	code, start := prepareRun(args, env, stdio)
 	if start == nil {
 		if interruptReceived(interrupts) {
-			return engine.ExitCode(engine.RunInterrupted)
+			return engine.ExitCode(records.RunInterrupted)
 		}
 		return code
 	}
@@ -197,7 +198,7 @@ func prepareRun(args []string, env []string, stdio Stdio) (code int, start func(
 
 	wd, err := os.Getwd()
 	if err != nil {
-		return fail(engine.ExitCode(engine.RunFailed), "%v", err)
+		return fail(engine.ExitCode(records.RunFailed), "%v", err)
 	}
 	pipelineFile := abs(wd, ra.pipelineFile)
 	src, err := os.ReadFile(pipelineFile)

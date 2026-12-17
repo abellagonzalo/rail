@@ -6,29 +6,30 @@ import (
 	"testing"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 func TestEventLines(t *testing.T) {
 	timeout := "timeout"
 	cases := []struct {
-		e    engine.Event
+		e    records.Event
 		want string
 	}{
-		{engine.Event{Type: "run_started", Fields: []engine.Field{{Key: "run_id", Value: "20261212T143005Z-a1b2c3"}}},
+		{records.Event{Type: "run_started", Fields: []records.Field{{Key: "run_id", Value: "20261212T143005Z-a1b2c3"}}},
 			"run 20261212T143005Z-a1b2c3 started"},
-		{engine.Event{Type: "stage_started", Fields: []engine.Field{{Key: "stage_id", Value: "setup"}, {Key: "iteration", Value: nil}, {Key: "hook", Value: nil}}},
+		{records.Event{Type: "stage_started", Fields: []records.Field{{Key: "stage_id", Value: "setup"}, {Key: "iteration", Value: nil}, {Key: "hook", Value: nil}}},
 			"stage setup started"},
-		{engine.Event{Type: "stage_finished", Fields: []engine.Field{{Key: "stage_id", Value: "implement"}, {Key: "iteration", Value: 1}, {Key: "hook", Value: nil},
+		{records.Event{Type: "stage_finished", Fields: []records.Field{{Key: "stage_id", Value: "implement"}, {Key: "iteration", Value: 1}, {Key: "hook", Value: nil},
 			{Key: "status", Value: "error"}, {Key: "reason", Value: &timeout}, {Key: "duration_ms", Value: int64(2700000)}}},
 			"[1] stage implement error (timeout) in 2700000ms"},
-		{engine.Event{Type: "stage_started", Fields: []engine.Field{{Key: "stage_id", Value: "comment_error"}, {Key: "iteration", Value: 1}, {Key: "hook", Value: "on_error"}}},
+		{records.Event{Type: "stage_started", Fields: []records.Field{{Key: "stage_id", Value: "comment_error"}, {Key: "iteration", Value: 1}, {Key: "hook", Value: "on_error"}}},
 			"[1] stage comment_error [on_error] started"},
-		{engine.Event{Type: "stage_finished", Fields: []engine.Field{{Key: "stage_id", Value: "setup"}, {Key: "iteration", Value: nil}, {Key: "hook", Value: nil},
+		{records.Event{Type: "stage_finished", Fields: []records.Field{{Key: "stage_id", Value: "setup"}, {Key: "iteration", Value: nil}, {Key: "hook", Value: nil},
 			{Key: "status", Value: "completed"}, {Key: "reason", Value: (*string)(nil)}, {Key: "duration_ms", Value: int64(812)}}},
 			"stage setup completed in 812ms"},
-		{engine.Event{Type: "interrupt_received", Fields: []engine.Field{{Key: "signal", Value: "SIGINT"}}},
+		{records.Event{Type: "interrupt_received", Fields: []records.Field{{Key: "signal", Value: "SIGINT"}}},
 			"interrupt received: SIGINT"},
-		{engine.Event{Type: "run_finished", Fields: []engine.Field{{Key: "status", Value: "interrupted"}, {Key: "exit_code", Value: 130}, {Key: "duration_ms", Value: int64(2712000)}}},
+		{records.Event{Type: "run_finished", Fields: []records.Field{{Key: "status", Value: "interrupted"}, {Key: "exit_code", Value: 130}, {Key: "duration_ms", Value: int64(2712000)}}},
 			"run finished: interrupted (exit 130) in 2712000ms"},
 	}
 	for _, c := range cases {
@@ -37,7 +38,7 @@ func TestEventLines(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", c.e.Type, got, c.want)
 		}
 	}
-	if _, ok := eventLine(engine.Event{Type: "iteration_started"}); ok {
+	if _, ok := eventLine(records.Event{Type: "iteration_started"}); ok {
 		t.Error("iteration_started must produce no line")
 	}
 }
@@ -45,19 +46,19 @@ func TestEventLines(t *testing.T) {
 // brokenStore fails every write.
 type brokenStore struct{ engine.Store }
 
-func (brokenStore) SaveState(engine.State) error   { return errors.New("permission denied") }
-func (brokenStore) AppendEvent(engine.Event) error { return errors.New("no space left on device") }
+func (brokenStore) SaveState(records.State) error   { return errors.New("permission denied") }
+func (brokenStore) AppendEvent(records.Event) error { return errors.New("no space left on device") }
 
 func TestReporterPrintsLinesWhenTheStoreFailsAndTheErrorOnce(t *testing.T) {
 	var buf bytes.Buffer
 	r := &reporter{Store: brokenStore{}, w: &buf}
-	if err := r.AppendEvent(engine.Event{Type: "run_started", Fields: []engine.Field{{Key: "run_id", Value: "x"}}}); err == nil {
+	if err := r.AppendEvent(records.Event{Type: "run_started", Fields: []records.Field{{Key: "run_id", Value: "x"}}}); err == nil {
 		t.Error("AppendEvent hid the store error")
 	}
-	if err := r.SaveState(engine.State{}); err == nil {
+	if err := r.SaveState(records.State{}); err == nil {
 		t.Error("SaveState hid the store error")
 	}
-	r.AppendEvent(engine.Event{Type: "run_finished", Fields: []engine.Field{{Key: "status", Value: "failed"},
+	r.AppendEvent(records.Event{Type: "run_finished", Fields: []records.Field{{Key: "status", Value: "failed"},
 		{Key: "exit_code", Value: 1}, {Key: "duration_ms", Value: int64(5)}}})
 	want := "rail: cannot write events.jsonl: no space left on device\n" +
 		"run x started\n" +

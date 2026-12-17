@@ -8,6 +8,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // --- builders ------------------------------------------------------------
@@ -29,13 +30,13 @@ func hook(then string, stages ...pipeline.Stage) *pipeline.Hook {
 
 func needsHuman(msg string) engine.StageResult {
 	zero := 0
-	return engine.StageResult{Result: engine.Result{Status: engine.StatusNeedsHuman, Message: msg, Output: map[string]any{}}, ExitCode: &zero}
+	return engine.StageResult{Result: records.Result{Status: engine.StatusNeedsHuman, Message: msg, Output: map[string]any{}}, ExitCode: &zero}
 }
 
 func reported(msg string) engine.StageResult {
 	zero := 0
 	r := engine.ReasonReported
-	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Output: map[string]any{}, Reason: &r}, ExitCode: &zero}
+	return engine.StageResult{Result: records.Result{Status: engine.StatusError, Message: msg, Output: map[string]any{}, Reason: &r}, ExitCode: &zero}
 }
 
 // trace is the run's events, one short line each:
@@ -53,7 +54,7 @@ func trace(t *testing.T, h harness) string {
 	for _, e := range h.store.events {
 		get := func(k string) any { v, _ := e.Get(k); return v }
 		switch e.Type {
-		case engine.EventStageFinished:
+		case records.EventStageFinished:
 			line := ""
 			if it := get("iteration"); it != nil {
 				line = fmt.Sprintf("[%v] ", it)
@@ -67,24 +68,24 @@ func trace(t *testing.T, h harness) string {
 				line += "(" + *r + ")"
 			}
 			lines = append(lines, line)
-		case engine.EventIterationStarted:
+		case records.EventIterationStarted:
 			lines = append(lines, fmt.Sprintf("it %v started", get("iteration")))
-		case engine.EventIterationFinished:
+		case records.EventIterationFinished:
 			lines = append(lines, fmt.Sprintf("it %v %v", get("iteration"), get("exit")))
-		case engine.EventHookTriggered:
+		case records.EventHookTriggered:
 			line := fmt.Sprintf("hook %v/%v", get("level"), get("hook"))
 			if id, ok := get("trigger_stage_id").(string); ok {
 				line += " trigger=" + id
 			}
 			lines = append(lines, line)
-		case engine.EventLoopFinished:
+		case records.EventLoopFinished:
 			lines = append(lines, fmt.Sprintf("loop %v iterations=%v completed=%v",
 				get("exit"), get("iterations"), get("completed_count")))
-		case engine.EventStageStop:
+		case records.EventStageStop:
 			lines = append(lines, fmt.Sprintf("stop %v %v/%v", get("stage_id"), get("step"), get("cause")))
-		case engine.EventInterruptReceived:
+		case records.EventInterruptReceived:
 			lines = append(lines, fmt.Sprintf("interrupt %v #%v", get("signal"), get("count")))
-		case engine.EventRunFinished:
+		case records.EventRunFinished:
 			lines = append(lines, fmt.Sprintf("run %v %v", get("status"), get("exit_code")))
 		}
 	}
@@ -147,7 +148,7 @@ func TestTopLevelAbortSkipsOnErrorAndRunsFinally(t *testing.T) {
 	out, h := runWith(t, p, map[string]any{"what": "luck"},
 		map[string]engine.StageResult{"a": completed(nil), "summary": completed(nil)})
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"stop completed",
@@ -165,7 +166,7 @@ func TestTopLevelAbortSkipsOnErrorAndRunsFinally(t *testing.T) {
 func TestControlNotFiredIsSkipped(t *testing.T) {
 	p := demo(withIf(control("stop", "abort", ""), "false"), shellStage("b", "true"))
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{"b": completed(nil)})
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	assertEqual(t, "trace", trace(t, h), lines("stop skipped", "b completed", "run completed 0"))
 }
 
@@ -173,7 +174,7 @@ func TestControlMessageRenderErrorIsAnError(t *testing.T) {
 	p := demo(control("stop", "abort", "${{ stages.nope.message }}"))
 	p.OnError = hook("", shellStage("notify", "true"))
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{"notify": completed(nil)})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"stop error(render)",
 		"hook pipeline/on_error trigger=stop",
@@ -193,7 +194,7 @@ func TestTopLevelErrorRunsOnErrorWithTriggerThenFinally(t *testing.T) {
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{
 		"a": failed(2, "exit code 2: boom"), "notify": completed(nil), "summary": completed(nil)})
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a error(exit_code)",
 		"hook pipeline/on_error trigger=a",
@@ -216,7 +217,7 @@ func TestTopLevelNeedsHumanExits3(t *testing.T) {
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{
 		"a": needsHuman("which?"), "ask": completed(nil), "summary": completed(nil)})
 
-	expectOutcome(t, out, engine.RunNeedsHuman, 3)
+	expectOutcome(t, out, records.RunNeedsHuman, 3)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a needs-human",
 		"hook pipeline/on_needs_human trigger=a",
@@ -236,7 +237,7 @@ func TestPipelineHookFailureBeatsNeedsHuman(t *testing.T) {
 		"a": needsHuman("which?"), "ask": failed(1, "exit code 1: no"),
 		"f1": failed(1, "exit code 1: f"), "f2": completed(nil)})
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a needs-human",
 		"hook pipeline/on_needs_human trigger=a",
@@ -253,7 +254,7 @@ func TestFinallyFailureFailsCompletedRun(t *testing.T) {
 	p.Finally = hook("", withIf(shellStage("f", "false"), `run.status == "completed" && run.message == ""`))
 	p.OnError = hook("", shellStage("notify", "true"))
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{"a": completed(nil), "f": failed(1, "x")})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"hook pipeline/finally",
@@ -267,7 +268,7 @@ func TestHooksWithNoStagesEmitNothing(t *testing.T) {
 	p.OnError = hook("")
 	p.Finally = &pipeline.Hook{}
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{"a": failed(1, "x")})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines("a error(exit_code)", "run failed 1"))
 }
 
@@ -294,7 +295,7 @@ func TestLoopBreakAndPresence(t *testing.T) {
 		"pick": {completed(map[string]any{"found": true, "n": 11.0}), completed(map[string]any{"found": true, "n": 12.0}), completed(map[string]any{"found": false})},
 		"work": {completed(nil)}, "fin": {completed(nil)}, "after": {completed(nil)},
 	})
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started",
 		"[1] pick completed",
@@ -355,7 +356,7 @@ func TestLoopReachesMaxIterationsCleanly(t *testing.T) {
 	p.OnError = hook("", shellStage("notify", "true"))
 	p.Finally = hook("", withIf(shellStage("summary", "true"), `run.status == "failed" && run.message == "not drained"`))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{"a": {completed(nil)}, "summary": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a completed", "it 1 end",
 		"it 2 started", "[2] a completed", "it 2 end",
@@ -371,7 +372,7 @@ func TestLoopReachesMaxIterationsCleanly(t *testing.T) {
 func TestLoopNextIterationThenCap(t *testing.T) {
 	l := loopStage("q", 2, control("skip", "next_iteration", ""), shellStage("never", "x"))
 	out, h := runSeq(t, demo(l), nil)
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] skip completed", "it 1 next_iteration",
 		"it 2 started", "[2] skip completed", "it 2 next_iteration",
@@ -389,7 +390,7 @@ func TestAbortInsideLoopSkipsEveryOnError(t *testing.T) {
 	p.OnError = hook("", shellStage("notify", "true"))
 	p.Finally = hook("", withIf(shellStage("summary", "true"), `run.status == "failed" && run.message == "enough"`))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{"a": {completed(nil)}, "fin": {completed(nil)}, "summary": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a completed", "[1] stop completed",
 		"hook loop/finally", "[1] fin [finally] completed",
@@ -410,7 +411,7 @@ func TestLoopOnErrorThenNextIteration(t *testing.T) {
 	out, h := runSeq(t, demo(l), map[string][]engine.StageResult{
 		"a": {failed(1, "boom"), completed(nil)}, "b": {completed(nil)},
 		"comment": {completed(nil)}, "fin": {completed(nil)}})
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a error(exit_code)",
 		"hook loop/on_error trigger=a", "[1] comment [on_error] completed",
@@ -438,7 +439,7 @@ func TestLoopOnErrorThenAbortFiresPipelineOnError(t *testing.T) {
 	p := demo(l)
 	p.OnError = hook("", shellStage("notify", `notify ${{ trigger.stage_id }} ${{ trigger.reason }} ${{ trigger.message }} ${{ trigger.output.exit }}`))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{"a": {failed(1, "boom")}, "comment": {completed(nil)}, "notify": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a error(exit_code)",
 		"hook loop/on_error trigger=a", "[1] comment [on_error] completed",
@@ -457,7 +458,7 @@ func TestLoopNeedsHumanThenAbortExits3(t *testing.T) {
 	p := demo(l)
 	p.OnNeedsHuman = hook("", shellStage("ask", "true"))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{"a": {needsHuman("which?")}, "ask": {completed(nil)}})
-	expectOutcome(t, out, engine.RunNeedsHuman, 3)
+	expectOutcome(t, out, records.RunNeedsHuman, 3)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a needs-human",
 		"it 1 abort",
@@ -518,7 +519,7 @@ func TestLoopHookFailure(t *testing.T) {
 	out, h := runSeq(t, p, map[string][]engine.StageResult{
 		"a": {reported("tests fail")}, "comment": {failed(1, "gh: HTTP 502")},
 		"fin": {completed(nil)}, "notify": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a error(reported)",
 		"hook loop/on_error trigger=a", "[1] comment [on_error] error(exit_code)",
@@ -539,7 +540,7 @@ func TestLoopFinallyFailureIsBestEffortAndFailsLoop(t *testing.T) {
 	p.OnError = hook("", shellStage("notify", "true"))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{
 		"a": {completed(nil)}, "f1": {failed(1, "x")}, "f2": {completed(nil)}, "notify": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a completed",
 		"hook loop/finally", "[1] f1 [finally] error(exit_code)", "[1] f2 [finally] completed",
@@ -557,7 +558,7 @@ func TestLoopFinallyFailureAfterControlAbortKeepsAbort(t *testing.T) {
 	p := demo(l)
 	p.OnError = hook("", shellStage("notify", "true"))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{"f1": {failed(1, "x")}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] stop completed",
 		"hook loop/finally", "[1] f1 [finally] error(exit_code)",
@@ -576,7 +577,7 @@ func TestLoopNeedsHumanHookFailureBeatsNeedsHuman(t *testing.T) {
 	p.OnNeedsHuman = hook("", shellStage("never", "true"))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{
 		"a": {needsHuman("which?")}, "ask": {needsHuman("me too")}, "notify": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started", "[1] a needs-human",
 		"hook loop/on_needs_human trigger=a", "[1] ask [on_needs_human] needs-human",
@@ -612,11 +613,11 @@ func TestLoopStageRequestsCarryIteration(t *testing.T) {
 		t.Errorf("iteration = %d", h.runner.requests[0].Iteration)
 	}
 	for _, e := range h.store.events {
-		if e.Type == engine.EventIterationStarted {
+		if e.Type == records.EventIterationStarted {
 			assertEqual(t, "iteration_started", compact(t, e),
 				`{"seq":3,"ts":"2026-12-12T14:30:05.323Z","type":"iteration_started","loop_id":"q","iteration":1}`)
 		}
-		if e.Type == engine.EventLoopFinished {
+		if e.Type == records.EventLoopFinished {
 			b, _ := json.Marshal(e)
 			if !strings.Contains(string(b), `"type":"loop_finished","loop_id":"q","exit":"max_iterations","iterations":1,"completed_count":1}`) {
 				t.Errorf("loop_finished = %s", b)
@@ -628,7 +629,7 @@ func TestLoopStageRequestsCarryIteration(t *testing.T) {
 func TestSkippedLoop(t *testing.T) {
 	l := withIf(loopStage("q", 1, shellStage("a", "true")), "false")
 	out, h := runSeq(t, demo(l), nil)
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	assertEqual(t, "trace", trace(t, h), lines("q skipped", "run completed 0"))
 }
 
@@ -645,7 +646,7 @@ func TestPipelineOnErrorFailureStillRunsFinally(t *testing.T) {
 	p.Finally = hook("", shellStage("summary", `echo "${{ run.status }}: ${{ run.message }}"`))
 	out, h := runSeq(t, p, map[string][]engine.StageResult{
 		"a": {failed(1, "boom")}, "n1": {failed(1, "notify down")}, "summary": {completed(nil)}})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a error(exit_code)",
 		"hook pipeline/on_error trigger=a",

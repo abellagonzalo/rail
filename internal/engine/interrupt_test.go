@@ -8,6 +8,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // How a sigRunner stage behaves.
@@ -51,7 +52,7 @@ func (r *sigRunner) Run(ctx context.Context, req engine.Request) engine.StageRes
 	}
 	interrupted := func(stops ...engine.Stop) engine.StageResult {
 		reason := engine.ReasonInterrupted
-		return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: "interrupted", Reason: &reason},
+		return engine.StageResult{Result: records.Result{Status: engine.StatusError, Message: "interrupted", Reason: &reason},
 			Stops: stops}
 	}
 	term := engine.Stop{Step: "sigterm", Cause: "interrupt"}
@@ -99,8 +100,8 @@ func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcom
 	t.Helper()
 	r.sigs = make(chan string, 8)
 	r.received = make(chan struct{}, 8)
-	h := harness{store: &fakeStore{onEvent: func(e engine.Event) {
-		if e.Type == engine.EventInterruptReceived {
+	h := harness{store: &fakeStore{onEvent: func(e records.Event) {
+		if e.Type == records.EventInterruptReceived {
 			r.received <- struct{}{}
 		}
 	}}}
@@ -131,7 +132,7 @@ func TestFirstInterruptStopsTopLevelStageSkipsOnErrorAndRunsFinally(t *testing.T
 	r := &sigRunner{behaviour: map[string]string{"a": hang}, signals: map[string][]string{"a": {"SIGINT"}}}
 	out, h := runSignals(t, p, r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"interrupt SIGINT #1",
 		"stop a sigterm/interrupt",
@@ -163,7 +164,7 @@ func TestInterruptBetweenStagesActsAtTheNextBoundary(t *testing.T) {
 	r := &sigRunner{behaviour: map[string]string{"a": finishAfterSignal}, signals: map[string][]string{"a": {"SIGTERM"}}}
 	out, h := runSignals(t, p, r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"interrupt SIGTERM #1",
 		"a completed",
@@ -181,7 +182,7 @@ func TestSecondInterruptKillsFinallyStageAndSkipsTheRest(t *testing.T) {
 	}
 	out, h := runSignals(t, p, r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"interrupt SIGINT #1",
 		"stop a sigterm/interrupt",
@@ -205,7 +206,7 @@ func TestFinallyStageRunsToCompletionAfterFirstInterrupt(t *testing.T) {
 	r := &sigRunner{behaviour: map[string]string{"cleanup": awaitReceived},
 		signals: map[string][]string{"cleanup": {"SIGHUP"}}}
 	out, h := runSignals(t, p, r)
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"hook pipeline/finally",
@@ -222,7 +223,7 @@ func TestFailingFinallyAfterInterruptStillExits130(t *testing.T) {
 	r := &sigRunner{behaviour: map[string]string{"a": hang}, signals: map[string][]string{"a": {"SIGINT"}},
 		results: map[string]engine.StageResult{"cleanup": failed(1, "boom")}}
 	out, _ := runSignals(t, p, r)
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 }
 
 func TestInterruptInLoopBody(t *testing.T) {
@@ -235,7 +236,7 @@ func TestInterruptInLoopBody(t *testing.T) {
 	r := &sigRunner{behaviour: map[string]string{"work": hang}, signals: map[string][]string{"work": {"SIGINT"}}}
 	out, h := runSignals(t, p, r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started",
 		"interrupt SIGINT #1",
@@ -263,7 +264,7 @@ func TestInterruptDuringLoopOnErrorSkipsTheRestAndThen(t *testing.T) {
 		results: map[string]engine.StageResult{"work": failed(1, "boom")}}
 	out, h := runSignals(t, demo(l), r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started",
 		"[1] work error(exit_code)",
@@ -287,7 +288,7 @@ func TestInterruptDuringLoopFinallyStartsNoFurtherIteration(t *testing.T) {
 		signals: map[string][]string{"remove": {"SIGINT"}}}
 	out, h := runSignals(t, demo(l), r)
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started",
 		"[1] work completed",
@@ -303,10 +304,10 @@ func TestInterruptDuringLoopFinallyStartsNoFurtherIteration(t *testing.T) {
 
 func TestTimeoutStopsAreEmittedBeforeStageFinished(t *testing.T) {
 	r := engine.ReasonTimeout
-	res := engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: "timed out after 1s", Reason: &r},
+	res := engine.StageResult{Result: records.Result{Status: engine.StatusError, Message: "timed out after 1s", Reason: &r},
 		Stops: []engine.Stop{{Step: "sigterm", Cause: "timeout"}, {Step: "sigkill", Cause: "timeout"}}}
 	out, h := runWith(t, demo(shellStage("a", "sleep")), nil, map[string]engine.StageResult{"a": res})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"stop a sigterm/timeout",
 		"stop a sigkill/timeout",
@@ -322,7 +323,7 @@ func TestHookSkippedByInterruptIsNotTriggered(t *testing.T) {
 	p.OnError = hook("", shellStage("notify", "true"))
 	r := &sigRunner{behaviour: map[string]string{"a": failAfterSignal}, signals: map[string][]string{"a": {"SIGINT"}}}
 	out, h := runSignals(t, p, r)
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"interrupt SIGINT #1",
 		"a error(exit_code)",

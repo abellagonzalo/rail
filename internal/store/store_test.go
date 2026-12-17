@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 	"github.com/abellagonzalo/rail/internal/store"
 )
 
@@ -76,7 +76,7 @@ func TestRunDirectoryLifecycle(t *testing.T) {
 		t.Errorf("Dir = %q, want %q", s.Dir(), runDir)
 	}
 
-	st := engine.State{SchemaVersion: 1, RunID: "r", Status: "running", Inputs: map[string]any{}}
+	st := records.State{SchemaVersion: 1, RunID: "r", Status: "running", Inputs: map[string]any{}}
 	if err := s.SaveState(st); err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +85,8 @@ func TestRunDirectoryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, typ := range []string{"run_started", "run_finished"} {
-		e := engine.Event{Seq: i + 1, TS: time.Date(2026, 12, 12, 14, 30, 5, 0, time.UTC), Type: typ,
-			Fields: []engine.Field{{Key: "x", Value: i}}}
+		e := records.Event{Seq: i + 1, TS: time.Date(2026, 12, 12, 14, 30, 5, 0, time.UTC), Type: typ,
+			Fields: []records.Field{{Key: "x", Value: i}}}
 		if err := s.AppendEvent(e); err != nil {
 			t.Fatal(err)
 		}
@@ -148,12 +148,12 @@ func TestWriteErrorsAreTheBareCause(t *testing.T) {
 	if err := os.RemoveAll(stateDir); err != nil {
 		t.Fatal(err)
 	}
-	err = s.SaveState(engine.State{})
+	err = s.SaveState(records.State{})
 	if err == nil || err.Error() != "no such file or directory" {
 		t.Errorf("SaveState = %v, want the cause without a path", err)
 	}
 	s.Close()
-	err = s.AppendEvent(engine.Event{Type: "run_started"})
+	err = s.AppendEvent(records.Event{Type: "run_started"})
 	if err == nil || strings.Contains(err.Error(), stateDir) {
 		t.Errorf("AppendEvent = %v, want the cause without a path", err)
 	}

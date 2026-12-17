@@ -10,6 +10,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // --- fakes ---------------------------------------------------------------
@@ -39,11 +40,11 @@ func (r *fakeRunner) Run(_ context.Context, req engine.Request) engine.StageResu
 // store writes, so later mutation by the engine cannot alter a snapshot.
 type fakeStore struct {
 	states  []string
-	events  []engine.Event
-	onEvent func(engine.Event) // optional
+	events  []records.Event
+	onEvent func(records.Event) // optional
 }
 
-func (s *fakeStore) SaveState(st engine.State) error {
+func (s *fakeStore) SaveState(st records.State) error {
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
@@ -52,7 +53,7 @@ func (s *fakeStore) SaveState(st engine.State) error {
 	return nil
 }
 
-func (s *fakeStore) AppendEvent(e engine.Event) error {
+func (s *fakeStore) AppendEvent(e records.Event) error {
 	s.events = append(s.events, e)
 	if s.onEvent != nil {
 		s.onEvent(e)
@@ -137,12 +138,12 @@ func shellStage(id, run string) pipeline.Stage {
 
 func completed(output any) engine.StageResult {
 	zero := 0
-	return engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted, Output: output}, ExitCode: &zero}
+	return engine.StageResult{Result: records.Result{Status: engine.StatusCompleted, Output: output}, ExitCode: &zero}
 }
 
 func failed(code int, msg string) engine.StageResult {
 	r := engine.ReasonExitCode
-	return engine.StageResult{Result: engine.Result{Status: engine.StatusError, Message: msg, Reason: &r}, ExitCode: &code}
+	return engine.StageResult{Result: records.Result{Status: engine.StatusError, Message: msg, Reason: &r}, ExitCode: &code}
 }
 
 type harness struct {
@@ -167,7 +168,7 @@ func run(t *testing.T, stages []pipeline.Stage, results map[string]engine.StageR
 	return out, h
 }
 
-func eventLines(t *testing.T, events []engine.Event) string {
+func eventLines(t *testing.T, events []records.Event) string {
 	t.Helper()
 	var sb strings.Builder
 	for _, e := range events {
@@ -194,7 +195,7 @@ func TestSingleStageCompletes(t *testing.T) {
 	out, h := run(t, []pipeline.Stage{shellStage("setup", "echo hi")},
 		map[string]engine.StageResult{"setup": completed("hi")})
 
-	if out.Status != engine.RunCompleted || out.ExitCode != 0 {
+	if out.Status != records.RunCompleted || out.ExitCode != 0 {
 		t.Fatalf("outcome = %+v, want completed/0", out)
 	}
 
@@ -248,7 +249,7 @@ func TestErrorStopsLaterStagesAndFailsRun(t *testing.T) {
 		[]pipeline.Stage{shellStage("a", "true"), shellStage("b", "exit 3"), shellStage("c", "true")},
 		map[string]engine.StageResult{"a": completed(""), "b": failed(3, "exit code 3: boom")})
 
-	if out.Status != engine.RunFailed || out.ExitCode != 1 {
+	if out.Status != records.RunFailed || out.ExitCode != 1 {
 		t.Fatalf("outcome = %+v, want failed/1", out)
 	}
 	var ran []string

@@ -7,6 +7,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // flakyStore is a fakeStore whose writes fail when fails says so. Writes
@@ -15,12 +16,12 @@ import (
 type flakyStore struct {
 	*fakeStore
 	n     int
-	fails func(n int, e *engine.Event) bool // e is nil for a state write
+	fails func(n int, e *records.Event) bool // e is nil for a state write
 }
 
 var errDiskFull = errors.New("disk full")
 
-func (s *flakyStore) SaveState(st engine.State) error {
+func (s *flakyStore) SaveState(st records.State) error {
 	s.n++
 	if s.fails(s.n, nil) {
 		return errDiskFull
@@ -28,7 +29,7 @@ func (s *flakyStore) SaveState(st engine.State) error {
 	return s.fakeStore.SaveState(st)
 }
 
-func (s *flakyStore) AppendEvent(e engine.Event) error {
+func (s *flakyStore) AppendEvent(e records.Event) error {
 	s.n++
 	if s.fails(s.n, &e) {
 		return errDiskFull
@@ -37,8 +38,8 @@ func (s *flakyStore) AppendEvent(e engine.Event) error {
 }
 
 // failEvent fails the event of type typ for stageID ("" for any).
-func failEvent(typ, stageID string) func(int, *engine.Event) bool {
-	return func(_ int, e *engine.Event) bool {
+func failEvent(typ, stageID string) func(int, *records.Event) bool {
+	return func(_ int, e *records.Event) bool {
 		if e == nil || e.Type != typ {
 			return false
 		}
@@ -48,7 +49,7 @@ func failEvent(typ, stageID string) func(int, *engine.Event) bool {
 }
 
 // runFlaky runs p with a store that fails the writes fails selects.
-func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func(int, *engine.Event) bool) (engine.Outcome, harness) {
+func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func(int, *records.Event) bool) (engine.Outcome, harness) {
 	t.Helper()
 	inner := &fakeStore{}
 	h := harness{runner: runner, store: inner}
@@ -75,9 +76,9 @@ func TestStoreErrorStopsTheWorkSkipsOnErrorAndRunsFinally(t *testing.T) {
 	p.OnError = hook("", shellStage("notify", "true"))
 	p.Finally = hook("", shellStage("summary", `${{ run.status }}: ${{ run.message }}`))
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": failed(1, "boom"), "summary": completed(nil)}}
-	out, h := runFlaky(t, p, r, failEvent(engine.EventStageFinished, "a"))
+	out, h := runFlaky(t, p, r, failEvent(records.EventStageFinished, "a"))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"hook pipeline/finally",
 		"summary [finally] completed",
@@ -95,8 +96,8 @@ func TestStoreErrorStopsTheWorkSkipsOnErrorAndRunsFinally(t *testing.T) {
 }
 
 // failWrites fails the writes numbered from to to, inclusive.
-func failWrites(from, to int) func(int, *engine.Event) bool {
-	return func(n int, _ *engine.Event) bool { return n >= from && n <= to }
+func failWrites(from, to int) func(int, *records.Event) bool {
+	return func(n int, _ *records.Event) bool { return n >= from && n <= to }
 }
 
 func TestRecordsRecoverOnceTheStoreWorksAgain(t *testing.T) {
@@ -107,7 +108,7 @@ func TestRecordsRecoverOnceTheStoreWorksAgain(t *testing.T) {
 	// 5 state (a finished), 6 stage_finished a. 5 and 6 fail.
 	out, h := runFlaky(t, p, r, failWrites(5, 6))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	if r.ran("b") != nil {
 		t.Error("b ran after the store error")
 	}
@@ -138,9 +139,9 @@ func TestStoreErrorInLoopAbortsTheIterationAndRunsBothFinallys(t *testing.T) {
 	p.Finally = hook("", shellStage("summary", `${{ run.status }}: ${{ run.message }}`))
 	r := &fakeRunner{results: map[string]engine.StageResult{"work": failed(1, "boom"),
 		"remove": completed(nil), "summary": completed(nil)}}
-	out, h := runFlaky(t, p, r, failEvent(engine.EventStageFinished, "work"))
+	out, h := runFlaky(t, p, r, failEvent(records.EventStageFinished, "work"))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"it 1 started",
 		"hook loop/finally",
@@ -169,10 +170,10 @@ func TestStoreErrorInLoopAbortsTheIterationAndRunsBothFinallys(t *testing.T) {
 
 // failStateAfter fails the first state write after the event of type typ
 // (for stageID, "" for any) is stored.
-func failStateAfter(typ, stageID string) func(int, *engine.Event) bool {
+func failStateAfter(typ, stageID string) func(int, *records.Event) bool {
 	armed, done := false, false
 	match := failEvent(typ, stageID)
-	return func(n int, e *engine.Event) bool {
+	return func(n int, e *records.Event) bool {
 		switch {
 		case e != nil:
 			armed = armed || (!done && match(n, e))
@@ -188,9 +189,9 @@ func TestStageWhosePreStartWriteFailsDoesNotRunAndHasNoRecord(t *testing.T) {
 	p := demo(shellStage("a", "true"), shellStage("b", "true"))
 	p.Finally = hook("", shellStage("cleanup", "true"))
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil), "cleanup": completed(nil)}}
-	out, h := runFlaky(t, p, r, failStateAfter(engine.EventStageFinished, "a"))
+	out, h := runFlaky(t, p, r, failStateAfter(records.EventStageFinished, "a"))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"hook pipeline/finally",
@@ -211,9 +212,9 @@ func TestFinallyStageWhoseStartWriteFailsStillRuns(t *testing.T) {
 	p := demo(shellStage("a", "true"))
 	p.Finally = hook("", shellStage("cleanup", "true"), shellStage("more", "true"))
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil), "cleanup": completed(nil), "more": completed(nil)}}
-	out, h := runFlaky(t, p, r, failStateAfter(engine.EventHookTriggered, ""))
+	out, h := runFlaky(t, p, r, failStateAfter(records.EventHookTriggered, ""))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"hook pipeline/finally",
@@ -229,9 +230,9 @@ func TestStoreErrorInFinallyDoesNotStopTheRemainingFinallyStages(t *testing.T) {
 	p := demo(shellStage("a", "true"))
 	p.Finally = hook("", shellStage("cleanup", "true"), shellStage("more", "true"))
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil), "cleanup": completed(nil), "more": completed(nil)}}
-	out, h := runFlaky(t, p, r, failEvent(engine.EventStageFinished, "cleanup"))
+	out, h := runFlaky(t, p, r, failEvent(records.EventStageFinished, "cleanup"))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a completed",
 		"hook pipeline/finally",
@@ -246,7 +247,7 @@ func TestFirstStateWriteFailsRunsOnlyFinally(t *testing.T) {
 	r := &fakeRunner{results: map[string]engine.StageResult{"cleanup": completed(nil)}}
 	out, h := runFlaky(t, p, r, failWrites(1, 1))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"hook pipeline/finally",
 		"cleanup [finally] completed",
@@ -262,9 +263,9 @@ func TestStoreErrorDuringNeedsHumanHaltExits1(t *testing.T) {
 	p := demo(shellStage("a", "ask"))
 	p.OnNeedsHuman = hook("", shellStage("tell", "true"), shellStage("more", "true"))
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": needsHuman("help"), "tell": completed(nil)}}
-	out, h := runFlaky(t, p, r, failEvent(engine.EventStageFinished, "tell"))
+	out, h := runFlaky(t, p, r, failEvent(records.EventStageFinished, "tell"))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"a needs-human",
 		"hook pipeline/on_needs_human trigger=a",
@@ -285,10 +286,10 @@ func TestStoreErrorThenInterruptExits130(t *testing.T) {
 	cfg := engine.Config{Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work"}
 	// a's stage_started is lost, then a receives SIGINT while it runs.
-	store := &flakyStore{fakeStore: inner, fails: failEvent(engine.EventStageStarted, "a")}
+	store := &flakyStore{fakeStore: inner, fails: failEvent(records.EventStageStarted, "a")}
 	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: r, RunDirs: dirsOf(store), Clock: clock, Interrupts: r.sigs})
 
-	expectOutcome(t, out, engine.RunInterrupted, 130)
+	expectOutcome(t, out, records.RunInterrupted, 130)
 	h := harness{store: inner}
 	assertEqual(t, "trace", trace(t, h), lines(
 		"interrupt SIGINT #1",
@@ -303,9 +304,9 @@ func TestStoreErrorThenInterruptExits130(t *testing.T) {
 
 func TestLosingOnlyRunFinishedKeepsTheRecordedOutcome(t *testing.T) {
 	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil)}}
-	out, h := runFlaky(t, demo(shellStage("a", "true")), r, failEvent(engine.EventRunFinished, ""))
+	out, h := runFlaky(t, demo(shellStage("a", "true")), r, failEvent(records.EventRunFinished, ""))
 
-	expectOutcome(t, out, engine.RunCompleted, 0)
+	expectOutcome(t, out, records.RunCompleted, 0)
 	st := finalState(t, h)
 	assertEqual(t, "final state", compact(t, []any{st["status"], st["exit_code"]}), `["completed",0]`)
 }
@@ -316,6 +317,6 @@ func TestFailedFinalStateWriteFailsTheRun(t *testing.T) {
 	// 6 stage_finished, 7 the final state.
 	out, h := runFlaky(t, demo(shellStage("a", "true")), r, failWrites(7, 7))
 
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines("a completed", "run failed 1"))
 }

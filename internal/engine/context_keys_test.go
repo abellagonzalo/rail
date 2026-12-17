@@ -9,6 +9,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // probe is a stage whose run renders the given roots of the context as one
@@ -47,7 +48,7 @@ func TestContextKeysMatchDeclaration(t *testing.T) {
 		"loop_err": {completed(nil)}, "loop_fin": {completed(nil)},
 		"last": {failed(2, "late")}, "pipe_err": {completed(nil)}, "pipe_fin": {completed(nil)},
 	})
-	expectOutcome(t, out, engine.RunFailed, 1)
+	expectOutcome(t, out, records.RunFailed, 1)
 
 	declared := map[string][]string{
 		pipeline.RootRun:     pipeline.RunKeys,

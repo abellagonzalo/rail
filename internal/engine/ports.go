@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // StageRunner runs one stage whose templated fields are already rendered.
@@ -14,8 +15,8 @@ type StageRunner interface {
 
 // Store persists the run state and the event log (spec §8).
 type Store interface {
-	SaveState(State) error
-	AppendEvent(Event) error
+	SaveState(records.State) error
+	AppendEvent(records.Event) error
 	// StageFiles returns the sink for the files one stage leaves in the
 	// run directory: its logs (§8.2) and the schema it gives the agent
 	// CLI (§6.1).
@@ -112,7 +113,7 @@ const (
 // StageResult is what a runner returns: the five-key stage result (§5.1)
 // plus the record-only fields of §8.3.
 type StageResult struct {
-	Result
+	records.Result
 
 	ExitCode *int // subprocess stages only; nil when killed by a signal
 	// AttemptLog has one entry per agent attempt, each a stage_attempt

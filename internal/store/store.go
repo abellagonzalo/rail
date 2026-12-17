@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // RunID builds a run id from the run's start time and a 6-hex suffix (§8.1).
@@ -97,11 +98,11 @@ func (s *Store) Remove() error {
 
 // SaveState writes state.json atomically: a temp file, then a rename. An
 // error is its bare cause, without a path (§5.8).
-func (s *Store) SaveState(st engine.State) error {
+func (s *Store) SaveState(st records.State) error {
 	return bareCause(s.saveState(st))
 }
 
-func (s *Store) saveState(st engine.State) error {
+func (s *Store) saveState(st records.State) error {
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
@@ -126,7 +127,7 @@ func (s *Store) saveState(st engine.State) error {
 }
 
 // AppendEvent appends one line to events.jsonl. An error is its bare cause.
-func (s *Store) AppendEvent(e engine.Event) error {
+func (s *Store) AppendEvent(e records.Event) error {
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
