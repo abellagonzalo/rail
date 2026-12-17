@@ -1,0 +1,31 @@
+version: 1
+name: demo
+inputs:
+  t: {}
+agents:
+  c:
+    cmd: [c, "{{prompt}}", "${{ inputs.t }}", "{{a}}{{b}}"]
+    extract_path: "${{ inputs.t }} | ("
+    error_if: 3
+    fatal_patterns: ["(${{ inputs.t }}"]
+    colour: "${{ inputs.t }}"
+stages:
+  - id: a
+    type: deterministic
+    if: 3
+    run: echo
+    timeout: "${{ inputs.t }}"
+    output_schema: "${{ inputs.t }}"
+  - id: b
+    type: deterministic
+    if: [x]
+    run: echo
+    shade: { a: "${{ inputs.t }}" }
+    envelope: true
+    output_schema: { type: object, description: "${{ inputs.t }}", required: 3 }
+  - id: d
+    type: agent
+    agent: c
+    if: "${{ inputs.t }} && ("
+    prompt: hi
+    output_schema: { type: "${{ inputs.t }}" }
