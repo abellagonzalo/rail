@@ -141,6 +141,45 @@ func TestFatalPatternOnStdoutCountsOnlyWhenTheRunFailed(t *testing.T) {
 	}
 }
 
+// --- check 2, first: exhausted patterns ----------------------------------
+
+func exhaustedProfile() *pipeline.AgentProfile {
+	prof := claudeProfile()
+	prof.ExhaustedPatterns = []pipeline.Field{{Value: "You've hit your .* limit"}}
+	prof.FatalPatterns = append(prof.FatalPatterns, pipeline.Field{Value: "hit your"})
+	return prof
+}
+
+func TestExhaustedPatternIsUsageExhaustedWithTheCLIMessage(t *testing.T) {
+	limit := "You've hit your 5-hour limit · resets 7:30pm (UTC)"
+	p := steps(exited(1, cliError("s-3", limit), ""))
+	res := run(t, p, request(exhaustedProfile(), runnertest.NewFiles()))
+
+	if reason(res) != engine.ReasonUsageExhausted || res.Message != limit || res.Output != nil {
+		t.Fatalf("got %+v", res.Result)
+	}
+	if len(p.Spawns) != 1 || attempts(res) != "usage_exhausted/fresh" {
+		t.Errorf("calls %d, attempts %q: no repair retry", len(p.Spawns), attempts(res))
+	}
+}
+
+func TestExhaustedPatternOnStderrNamesTheMatchingLine(t *testing.T) {
+	p := steps(exited(1, "not json", "starting\nYou've hit your weekly limit · resets Mon\nbye"))
+	res := run(t, p, request(exhaustedProfile(), runnertest.NewFiles()))
+
+	if reason(res) != engine.ReasonUsageExhausted || res.Message != "You've hit your weekly limit · resets Mon" {
+		t.Fatalf("got %+v", res.Result)
+	}
+}
+
+func TestExhaustedPatternOnStdoutCountsOnlyWhenTheRunFailed(t *testing.T) {
+	text := "You've hit your 5-hour limit"
+	res := run(t, steps(exited(0, reply("s", envelope("completed", text, okSummary)), "")), request(exhaustedProfile(), runnertest.NewFiles()))
+	if reason(res) != "<nil>" {
+		t.Fatalf("reason = %s, want <nil> (%+v)", reason(res), res.Result)
+	}
+}
+
 // --- checks 3–4: error_if ------------------------------------------------
 
 func TestErrorIfIsACLIErrorWithTheSelectedMessage(t *testing.T) {

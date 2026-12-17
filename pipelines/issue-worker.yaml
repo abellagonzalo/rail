@@ -45,7 +45,8 @@ agents:
     session_id_path: .session_id
     error_if: '.is_error or .subtype != "success"'
     error_message_path: .result
-    fatal_patterns: ["You've hit your (session|weekly) limit", "Credit balance is too low", "Not logged in", "Invalid API key", "Login expired", "Your Claude session has expired", "API Error: 401"]
+    exhausted_patterns: ["You've hit your .* limit", "Credit balance is too low"]
+    fatal_patterns: ["Not logged in", "Invalid API key", "Login expired", "Your Claude session has expired", "API Error: 401"]
     max_repair_retries: 1
 
 stages:
@@ -262,11 +263,13 @@ stages:
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
           env:
             OUTCOMES: "${{ inputs.outcomes_file }}"
-            OUTCOME: "#${{ stages.pick_issue.output.number }} error (${{ trigger.stage_id }}: ${{ trigger.reason }})"
+            # Running out of usage is the run's fault, not the issue's: the
+            # issue keeps its label and the next run picks it up (issue #232).
+            OUTCOME: '#${{ stages.pick_issue.output.number }} ${{ trigger.reason == "usage_exhausted" ? "deferred (usage limit)" : "error (" + trigger.stage_id + ": " + trigger.reason + ")" }}'
           run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
         - id: comment_error
           type: deterministic
-          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"] && trigger.reason != "usage_exhausted"'
           env:
             REPO: "${{ inputs.repo }}"
             N: "${{ stages.pick_issue.output.number }}"
@@ -280,6 +283,12 @@ stages:
             N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail couldn't file follow-ups: ${{ trigger.message }}"
           run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT"
+        - id: stop_on_usage
+          type: control
+          # Only agent stages run out of usage, and they all follow pick_issue.
+          if: 'trigger.reason == "usage_exhausted" && "pick_issue" in stages'
+          action: break
+          message: "Stopped: usage exhausted on #${{ stages.pick_issue.output.number }} (${{ trigger.message }})"
         - id: stop_on_systemic
           type: control
           if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'

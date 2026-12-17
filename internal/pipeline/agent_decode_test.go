@@ -22,6 +22,7 @@ agents:
     session_id_path: ".session_id"
     error_if: '.is_error'
     error_message_path: ".result"
+    exhausted_patterns: ["You've hit your .* limit"]
     fatal_patterns: ["usage limit reached"]
     max_repair_retries: 2
   plain:
@@ -50,7 +51,8 @@ stages:
 	if c.Name != "claude" || strings.Join(c.Cmd, " ") != "claude -p --json-schema {{schema}}" || len(c.ResumeCmd) != 5 ||
 		c.PromptVia != "stdin" || !c.InjectSchema || c.Env["CLAUDE_X"] != "1" || c.ExtractPath != ".structured_output" ||
 		c.SessionIDPath != ".session_id" || c.ErrorIf != ".is_error" || c.ErrorMessagePath != ".result" ||
-		len(c.FatalPatterns) != 1 || c.FatalPatterns[0].Value != "usage limit reached" || c.MaxRepairRetries != 2 {
+		len(c.FatalPatterns) != 1 || c.FatalPatterns[0].Value != "usage limit reached" || c.MaxRepairRetries != 2 ||
+		len(c.ExhaustedPatterns) != 1 || c.ExhaustedPatterns[0].Value != "You've hit your .* limit" {
 		t.Errorf("claude = %+v", c)
 	}
 	plain := p.Agents["plain"]

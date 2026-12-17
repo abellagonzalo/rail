@@ -32,7 +32,11 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    `needs-info`; the next issue is picked up.
 4. error: the failure is posted on the issue, which is relabelled `needs-triage`;
    a fatal pattern, a CLI error or a failing `pick_issue`/`create_worktree`
-   aborts the run.
+   aborts the run. Running out of usage or credit mid-stage (an exhausted
+   pattern, `usage_exhausted`) is the run's fault, not the issue's: the issue
+   keeps `ready-for-agent` and gets no comment, its outcome is
+   `#<n> deferred (usage limit)`, and the loop stops there with a break, so the
+   run still completes and the next run starts the issue afresh.
 5. At the end of every run, `prune-merged-branches` deletes the local
    `rail/issue-<n>` branches whose PR has merged: those whose remote branch is
    gone, and those whose tip is the head of a merged PR, which catches the PRs
@@ -95,8 +99,9 @@ The endpoint is **undocumented** and may change or disappear without notice.
 So `check-limits` fails open: with no credentials file, an expired token (it
 never refreshes it, to leave the `claude` CLI's login alone), a network or
 HTTP error, an unexpected reply or thresholds that are not numbers, it warns
-on stderr and lets the issue go ahead. The `fatal_patterns` on the claude
-profile remain the backstop: a limit hit mid-stage still aborts the run.
+on stderr and lets the issue go ahead. The `exhausted_patterns` on the claude
+profile remain the backstop: a limit hit mid-stage stops the run and defers
+the issue (step 4 above).
 
 ## Running it
 

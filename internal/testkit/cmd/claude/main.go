@@ -82,6 +82,10 @@ func run() int {
 		emit(map[string]any{"type": "result", "subtype": "error_max_turns", "is_error": true,
 			"session_id": session, "result": "Reached max turns"})
 		return 1
+	case "usage-limit":
+		emit(map[string]any{"type": "result", "subtype": "success", "is_error": true,
+			"session_id": session, "result": "You've hit your 5-hour limit · resets 7:30pm (UTC)"})
+		return 1
 	case "hang":
 		for {
 			time.Sleep(time.Hour)

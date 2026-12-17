@@ -10,7 +10,7 @@
 # Fails open: when usage cannot be read (no credentials file, expired token,
 # network or HTTP error, unexpected reply) or the thresholds are not numbers,
 # it warns on stderr and prints {"ok":true,...}, leaving the claude profile's
-# fatal_patterns as the backstop. The token is never refreshed, so the claude
+# exhausted_patterns as the backstop. The token is never refreshed, so the claude
 # CLI keeps its own login, and it reaches curl on stdin, not in its argv.
 # Always exits 0. The token is read from $CLAUDE_CONFIG_DIR/.credentials.json
 # (default ~/.claude); USAGE_URL overrides the endpoint, for tests.

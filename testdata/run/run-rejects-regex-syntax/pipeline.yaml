@@ -3,6 +3,7 @@ name: demo
 agents:
   c:
     cmd: [c, "{{prompt}}"]
+    exhausted_patterns: ["hit your [limit"]
     fatal_patterns: [ok, "usage (limit"]
 stages:
   - id: a

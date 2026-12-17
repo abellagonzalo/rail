@@ -96,18 +96,19 @@ const (
 
 // Reasons (§5.1).
 const (
-	ReasonExitCode      = "exit_code"
-	ReasonTimeout       = "timeout"
-	ReasonFatalPattern  = "fatal_pattern"
-	ReasonCLIError      = "cli_error"
-	ReasonInvalidOutput = "invalid_output"
-	ReasonRender        = "render"
-	ReasonPredicate     = "predicate"
-	ReasonReported      = "reported"
-	ReasonHookFailed    = "hook_failed"
-	ReasonAbort         = "abort"
-	ReasonInterrupted   = "interrupted"
-	ReasonStoreError    = "store_error"
+	ReasonExitCode       = "exit_code"
+	ReasonTimeout        = "timeout"
+	ReasonUsageExhausted = "usage_exhausted"
+	ReasonFatalPattern   = "fatal_pattern"
+	ReasonCLIError       = "cli_error"
+	ReasonInvalidOutput  = "invalid_output"
+	ReasonRender         = "render"
+	ReasonPredicate      = "predicate"
+	ReasonReported       = "reported"
+	ReasonHookFailed     = "hook_failed"
+	ReasonAbort          = "abort"
+	ReasonInterrupted    = "interrupted"
+	ReasonStoreError     = "store_error"
 )
 
 // StageResult is what a runner returns: the five-key stage result (§5.1)
