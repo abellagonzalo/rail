@@ -1,6 +1,8 @@
 // Package expr wraps expr-lang for rail's predicates and templates (spec
-// §4): strict access to the context, EvalBool for `if`, Render for
+// §4): strict access to the context, Program.EvalBool for `if`, Text for
 // `${{ }}`, and listing an expression's context references for validate.
+// Validate compiles every expression once (Analyze, CompileText); the
+// engine only evaluates what validate compiled.
 package expr
 
 import (
@@ -34,8 +36,9 @@ type Program struct {
 // parse is expr-lang's parser; a variable so that tests can count calls.
 var parse = parser.ParseWithConfig
 
-// Compile compiles src with the strict-access patch (spec §10.3).
-func Compile(src string) (*Program, error) {
+// compileSource compiles src with the strict-access patch (spec §10.3).
+// Outside tests, expressions are compiled through Analyze.
+func compileSource(src string) (*Program, error) {
 	config := newConfig()
 	tree, err := parse(src, config)
 	if err != nil {
@@ -63,7 +66,7 @@ func newConfig() *conf.Config {
 	expr.Function(keyFn, strictKey)(config)
 	// get(m, k) reads a missing key as nil, which strict access forbids.
 	expr.DisableBuiltin("get")(config)
-	for name := range config.Disabled { // as expr.Compile does
+	for name := range config.Disabled { // as expr-lang's expr.Compile does
 		delete(config.Builtins, name)
 	}
 	config.Check()
@@ -79,18 +82,9 @@ func (p *Program) Eval(context map[string]any) (any, error) {
 	return v, nil
 }
 
-// Eval compiles and evaluates src against the context.
-func Eval(src string, context map[string]any) (any, error) {
-	p, err := Compile(src)
-	if err != nil {
-		return nil, err
-	}
-	return p.Eval(context)
-}
-
 // EvalBool evaluates an `if` predicate (§4.5): it must yield a boolean.
-func EvalBool(src string, context map[string]any) (bool, error) {
-	v, err := Eval(src, context)
+func (p *Program) EvalBool(context map[string]any) (bool, error) {
+	v, err := p.Eval(context)
 	if err != nil {
 		return false, err
 	}

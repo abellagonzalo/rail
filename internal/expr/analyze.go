@@ -17,6 +17,8 @@ type Analysis struct {
 	// top-level && conjunct of the whole expression (Guard form (a)); ""
 	// for a conjunct whose left side is not a string literal.
 	TopGuards []string
+	// Program is the expression, compiled.
+	Program *Program
 }
 
 // MembershipTest is one `<x> in stages` test.
@@ -28,8 +30,8 @@ type MembershipTest struct {
 
 // Analyze lists src's context references, each with the stage ids that
 // guard it inside the expression (Guard forms (b) and (c) of §9.4), its
-// membership tests and its top-level guards. It fails whenever Compile
-// would, with the same error, so that validate parses each expression once.
+// membership tests and its top-level guards, and compiles it. Validate
+// thus parses and compiles each expression once.
 func Analyze(src string) (*Analysis, error) {
 	config := newConfig()
 	tree, err := parse(src, config)
@@ -59,10 +61,12 @@ func Analyze(src string) (*Analysis, error) {
 			a.TopGuards = append(a.TopGuards, id)
 		}
 	}
-	// Compile's checks run last: they patch the tree analyzed above.
-	if _, err := compile(src, tree, config); err != nil {
+	// compile's checks run last: they patch the tree analyzed above.
+	p, err := compile(src, tree, config)
+	if err != nil {
 		return nil, err
 	}
+	a.Program = p
 	return a, nil
 }
 

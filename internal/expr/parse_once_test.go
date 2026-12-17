@@ -7,7 +7,7 @@ import (
 	"github.com/expr-lang/expr/parser"
 )
 
-// Validating an expression parses it once: Analyze also does Compile's
+// Validating an expression parses it once: Analyze also does compile's
 // checks, on the same tree.
 func TestAnalyzeParsesOnce(t *testing.T) {
 	calls := 0
@@ -24,14 +24,14 @@ func TestAnalyzeParsesOnce(t *testing.T) {
 	}
 }
 
-// Analyze reports what only Compile's checks catch, such as a call of a
+// Analyze reports what only compile's checks catch, such as a call of a
 // disabled builtin with the wrong arguments.
 func TestAnalyzeReportsCompileErrors(t *testing.T) {
 	for _, src := range []string{`len(1, 2)`, `1 + "a"`} {
-		_, cerr := Compile(src)
+		_, cerr := compileSource(src)
 		_, aerr := Analyze(src)
 		if cerr == nil {
-			t.Fatalf("Compile(%q) succeeded; pick another case", src)
+			t.Fatalf("compileSource(%q) succeeded; pick another case", src)
 		}
 		if aerr == nil || aerr.Error() != cerr.Error() {
 			t.Errorf("Analyze(%q) = %v, want %v", src, aerr, cerr)

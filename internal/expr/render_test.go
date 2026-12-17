@@ -115,3 +115,16 @@ func TestRenderSession(t *testing.T) {
 		}
 	}
 }
+
+// CompileText calls compile for every expression, even after one fails,
+// and returns no Text when any failed.
+func TestCompileTextCompilesEveryExpression(t *testing.T) {
+	var seen []string
+	text, err := expr.CompileText(`${{ a }} x ${{ b }}`, func(tmpl expr.Template) *expr.Program {
+		seen = append(seen, strings.TrimSpace(tmpl.Expr))
+		return nil
+	})
+	if text != nil || err != nil || strings.Join(seen, ",") != "a,b" {
+		t.Errorf("got %v, %v after compiling %v", text, err, seen)
+	}
+}

@@ -63,13 +63,13 @@ func stageIDOf(e records.Event) string {
 }
 
 // runFlaky runs p with a store that fails the writes fails selects.
-func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func(int, *records.Entry) bool) (engine.Outcome, harness) {
+func runFlaky(t *testing.T, p *pipe, runner *fakeRunner, fails func(int, *records.Entry) bool) (engine.Outcome, harness) {
 	t.Helper()
 	inner := &fakeStore{}
 	h := harness{runner: runner, store: inner}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
+		Pipeline: p.build(t, nil), PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
 	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: runner, RunDirs: dirsOf(&flakyStore{fakeStore: inner, fails: fails}), Clock: clock})
@@ -297,7 +297,7 @@ func TestStoreErrorThenInterruptExits130(t *testing.T) {
 	r.sigs = make(chan string, 8)
 	inner := &fakeStore{}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
-	cfg := engine.Config{Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
+	cfg := engine.Config{Pipeline: p.build(t, nil), PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work"}
 	// a's stage_started is lost, then a receives SIGINT while it runs.
 	store := &flakyStore{fakeStore: inner, fails: failEvent(records.EventStageStarted, "a")}
