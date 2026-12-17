@@ -7,7 +7,7 @@ import "time"
 
 // save writes the whole run state and reports whether the store accepted it.
 func (r *run) save() bool {
-	err := r.ports.Store.SaveState(r.state)
+	err := r.store.SaveState(r.state)
 	if err != nil {
 		r.mu.Lock()
 		r.noteStoreErrorLocked(err)
@@ -25,7 +25,7 @@ func (r *run) emit(ts time.Time, typ string, fields ...Field) {
 // emitLocked appends an event. A lost event still uses up its seq.
 func (r *run) emitLocked(ts time.Time, typ string, fields ...Field) {
 	r.seq++
-	if err := r.ports.Store.AppendEvent(Event{Seq: r.seq, TS: ts, Type: typ, Fields: fields}); err != nil {
+	if err := r.store.AppendEvent(Event{Seq: r.seq, TS: ts, Type: typ, Fields: fields}); err != nil {
 		r.noteStoreErrorLocked(err)
 	}
 }

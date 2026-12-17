@@ -30,7 +30,7 @@ func runFake(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, runner *
 		Env:          []string{"HOME=/home/u", "SHARED=rail"},
 		Inputs:       inputs,
 	}
-	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, Store: h.store, Clock: clock})
+	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, RunDirs: dirsOf(h.store), Clock: clock})
 	return out, h
 }
 

@@ -62,6 +62,48 @@ func (s *fakeStore) AppendEvent(e engine.Event) error {
 
 func (s *fakeStore) StageFiles(iteration int, stageID string) engine.StageFiles { return nopFiles{} }
 
+// fakeRunDirs hands out one run directory whose Store is store, and
+// counts what the engine did with it.
+type fakeRunDirs struct {
+	store     engine.Store
+	createErr error
+	removeErr error
+	onCreate  func() // optional, called inside Create
+
+	created []string // run ids
+	removed int
+	closed  int
+}
+
+// dirsOf wraps store in a fakeRunDirs.
+func dirsOf(store engine.Store) *fakeRunDirs { return &fakeRunDirs{store: store} }
+
+func (d *fakeRunDirs) Create(runID string) (engine.RunDir, error) {
+	d.created = append(d.created, runID)
+	if d.onCreate != nil {
+		d.onCreate()
+	}
+	if d.createErr != nil {
+		return nil, d.createErr
+	}
+	return fakeRunDir{Store: d.store, dirs: d}, nil
+}
+
+type fakeRunDir struct {
+	engine.Store
+	dirs *fakeRunDirs
+}
+
+func (r fakeRunDir) Remove() error {
+	r.dirs.removed++
+	return r.dirs.removeErr
+}
+
+func (r fakeRunDir) Close() error {
+	r.dirs.closed++
+	return nil
+}
+
 type nopFiles struct{}
 
 func (nopFiles) WriteLog(attempt int, stream string, data []byte) error { return nil }
@@ -121,7 +163,7 @@ func run(t *testing.T, stages []pipeline.Stage, results map[string]engine.StageR
 		WorkDir:      "/work",
 		Env:          []string{"HOME=/home/u", "SHARED=rail"},
 	}
-	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, Store: h.store, Clock: clock})
+	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, RunDirs: dirsOf(h.store), Clock: clock})
 	return out, h
 }
 

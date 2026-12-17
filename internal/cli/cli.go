@@ -157,14 +157,42 @@ func runCommand(args []string, env []string, stdio Stdio) int {
 
 // runWithInterrupts is `rail run` receiving interrupts from interrupts.
 // Tests feed it directly.
+//
+// Every failure before the engine runs prints its usual message and then
+// exits 130 if an interrupt was received, whatever its own code (§5.7).
+// From there on the engine decides the exit code.
 func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-chan string) int {
+	code, start := prepareRun(args, env, stdio)
+	if start == nil {
+		if interruptReceived(interrupts) {
+			return engine.ExitCode(engine.RunInterrupted)
+		}
+		return code
+	}
+	return start(interrupts)
+}
+
+// interruptReceived reports whether an interrupt was received.
+func interruptReceived(interrupts <-chan string) bool {
+	select {
+	case _, ok := <-interrupts:
+		return ok
+	default: // also a nil channel
+		return false
+	}
+}
+
+// prepareRun does everything `rail run` does before the engine starts the
+// run: parsing, validation, inputs, test seams and the run id. On a failure
+// it prints the message and returns the exit code and a nil start.
+func prepareRun(args []string, env []string, stdio Stdio) (code int, start func(interrupts <-chan string) int) {
 	ra, err := parseRunArgs(args)
 	if err != nil {
-		return usageError(stdio, err.Error())
+		return usageError(stdio, err.Error()), nil
 	}
-	fail := func(code int, format string, a ...any) int {
+	fail := func(code int, format string, a ...any) (int, func(<-chan string) int) {
 		fmt.Fprintf(stdio.Err, "rail: "+format+"\n", a...)
-		return code
+		return code, nil
 	}
 
 	wd, err := os.Getwd()
@@ -179,14 +207,14 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 	p, errs := validate.Validate(src)
 	if len(errs) > 0 {
 		writeErrors(stdio.Err, ra.pipelineFile, errs)
-		return exitUsage
+		return exitUsage, nil
 	}
 	inputs, inErrs := resolveInputs(p.Inputs, ra.inputs, ra.inputFile, wd)
 	if len(inErrs) > 0 {
 		for _, e := range inErrs {
 			fmt.Fprintf(stdio.Err, "rail: %s [%s]\n", e.msg, e.code)
 		}
-		return exitUsage
+		return exitUsage, nil
 	}
 
 	seams, err := readSeams(env)
@@ -194,41 +222,26 @@ func runWithInterrupts(args []string, env []string, stdio Stdio, interrupts <-ch
 		return fail(exitUsage, "%v", err)
 	}
 	startedAt := seams.clock.Now()
-	runID := store.RunID(startedAt, seams.random)
-	st, err := store.Create(abs(wd, ra.stateDir), runID, src)
-	if err != nil {
-		code := engine.ExitCode(engine.RunFailed)
-		select { // an interrupt before run_started still exits 130 (§5.7)
-		case <-interrupts:
-			code = engine.ExitCode(engine.RunInterrupted)
-		default:
-		}
-		return fail(code, "cannot create run directory: %v", err)
-	}
-	defer st.Close() // also on an engine panic; Close is idempotent
-
-	procs := proc.New(seams.grace)
-	out := engine.Run(context.Background(), engine.Config{
+	cfg := engine.Config{
 		Pipeline:     p,
 		PipelineFile: pipelineFile,
-		RunID:        runID,
+		RunID:        store.RunID(startedAt, seams.random),
 		PID:          os.Getpid(),
 		StartedAt:    startedAt,
 		WorkDir:      wd,
 		Env:          env,
 		Inputs:       inputs,
-	}, engine.Ports{
-		Runner:     stageRunners{shell: shell.New(procs), agent: agent.New(procs)},
-		Store:      &reporter{Store: st, w: stdio.Err},
-		Clock:      seams.clock,
-		Interrupts: interrupts,
-	})
-	if out.NotStarted { // interrupted before run_started: no run directory (§5.7)
-		if err := seams.removeRunDir(st); err != nil {
-			fmt.Fprintf(stdio.Err, "rail: cannot remove run directory: %v\n", err)
-		}
 	}
-	return out.ExitCode
+	dirs := newRunDirs(abs(wd, ra.stateDir), src, stdio.Err, seams)
+	return 0, func(interrupts <-chan string) int {
+		procs := proc.New(seams.grace)
+		return engine.Run(context.Background(), cfg, engine.Ports{
+			Runner:     stageRunners{shell: shell.New(procs), agent: agent.New(procs)},
+			RunDirs:    dirs,
+			Clock:      seams.clock,
+			Interrupts: interrupts,
+		}).ExitCode
+	}
 }
 
 func abs(wd, p string) string {

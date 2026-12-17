@@ -57,7 +57,7 @@ func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func
 		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
-	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: runner, Store: &flakyStore{fakeStore: inner, fails: fails}, Clock: clock})
+	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: runner, RunDirs: dirsOf(&flakyStore{fakeStore: inner, fails: fails}), Clock: clock})
 	return out, h
 }
 
@@ -286,7 +286,7 @@ func TestStoreErrorThenInterruptExits130(t *testing.T) {
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work"}
 	// a's stage_started is lost, then a receives SIGINT while it runs.
 	store := &flakyStore{fakeStore: inner, fails: failEvent(engine.EventStageStarted, "a")}
-	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: r, Store: store, Clock: clock, Interrupts: r.sigs})
+	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: r, RunDirs: dirsOf(store), Clock: clock, Interrupts: r.sigs})
 
 	expectOutcome(t, out, engine.RunInterrupted, 130)
 	h := harness{store: inner}
