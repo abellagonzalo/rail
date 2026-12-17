@@ -1,6 +1,10 @@
 package engine
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/abellagonzalo/rail/internal/pipeline"
+)
 
 // Interrupts (§5.7, ADR 0003).
 
@@ -99,5 +103,5 @@ func (r *run) syncRun() {
 	if r.isInterrupted() {
 		status = RunInterrupted
 	}
-	r.context["run"] = map[string]any{"status": status, "message": ""}
+	r.context[pipeline.RootRun] = runValue(status, "")
 }
