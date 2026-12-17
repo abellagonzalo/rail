@@ -52,41 +52,40 @@ func trace(t *testing.T, h harness) string {
 	t.Helper()
 	var lines []string
 	for _, e := range h.store.events {
-		get := func(k string) any { v, _ := e.Get(k); return v }
-		switch e.Type {
-		case records.EventStageFinished:
+		switch e := e.Event.(type) {
+		case records.StageFinished:
 			line := ""
-			if it := get("iteration"); it != nil {
-				line = fmt.Sprintf("[%v] ", it)
+			if e.Iteration != nil {
+				line = fmt.Sprintf("[%d] ", *e.Iteration)
 			}
-			line += fmt.Sprint(get("stage_id"))
-			if hk := get("hook"); hk != nil {
-				line += fmt.Sprintf(" [%v]", hk)
+			line += e.StageID
+			if e.Hook != nil {
+				line += " [" + *e.Hook + "]"
 			}
-			line += " " + fmt.Sprint(get("status"))
-			if r, ok := get("reason").(*string); ok && r != nil {
-				line += "(" + *r + ")"
-			}
-			lines = append(lines, line)
-		case records.EventIterationStarted:
-			lines = append(lines, fmt.Sprintf("it %v started", get("iteration")))
-		case records.EventIterationFinished:
-			lines = append(lines, fmt.Sprintf("it %v %v", get("iteration"), get("exit")))
-		case records.EventHookTriggered:
-			line := fmt.Sprintf("hook %v/%v", get("level"), get("hook"))
-			if id, ok := get("trigger_stage_id").(string); ok {
-				line += " trigger=" + id
+			line += " " + e.Status
+			if e.Reason != nil {
+				line += "(" + *e.Reason + ")"
 			}
 			lines = append(lines, line)
-		case records.EventLoopFinished:
-			lines = append(lines, fmt.Sprintf("loop %v iterations=%v completed=%v",
-				get("exit"), get("iterations"), get("completed_count")))
-		case records.EventStageStop:
-			lines = append(lines, fmt.Sprintf("stop %v %v/%v", get("stage_id"), get("step"), get("cause")))
-		case records.EventInterruptReceived:
-			lines = append(lines, fmt.Sprintf("interrupt %v #%v", get("signal"), get("count")))
-		case records.EventRunFinished:
-			lines = append(lines, fmt.Sprintf("run %v %v", get("status"), get("exit_code")))
+		case records.IterationStarted:
+			lines = append(lines, fmt.Sprintf("it %d started", e.Iteration))
+		case records.IterationFinished:
+			lines = append(lines, fmt.Sprintf("it %d %s", e.Iteration, e.Exit))
+		case records.HookTriggered:
+			line := fmt.Sprintf("hook %s/%s", e.Level, e.Hook)
+			if e.TriggerStageID != nil {
+				line += " trigger=" + *e.TriggerStageID
+			}
+			lines = append(lines, line)
+		case records.LoopFinished:
+			lines = append(lines, fmt.Sprintf("loop %s iterations=%d completed=%d",
+				e.Exit, e.Iterations, e.CompletedCount))
+		case records.StageStop:
+			lines = append(lines, fmt.Sprintf("stop %s %s/%s", e.StageID, e.Step, e.Cause))
+		case records.InterruptReceived:
+			lines = append(lines, fmt.Sprintf("interrupt %s #%d", e.Signal, e.Count))
+		case records.RunFinished:
+			lines = append(lines, fmt.Sprintf("run %s %d", e.Status, e.ExitCode))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -613,11 +612,11 @@ func TestLoopStageRequestsCarryIteration(t *testing.T) {
 		t.Errorf("iteration = %d", h.runner.requests[0].Iteration)
 	}
 	for _, e := range h.store.events {
-		if e.Type == records.EventIterationStarted {
+		if e.Event.Type() == records.EventIterationStarted {
 			assertEqual(t, "iteration_started", compact(t, e),
 				`{"seq":3,"ts":"2026-12-12T14:30:05.323Z","type":"iteration_started","loop_id":"q","iteration":1}`)
 		}
-		if e.Type == records.EventLoopFinished {
+		if e.Event.Type() == records.EventLoopFinished {
 			b, _ := json.Marshal(e)
 			if !strings.Contains(string(b), `"type":"loop_finished","loop_id":"q","exit":"max_iterations","iterations":1,"completed_count":1}`) {
 				t.Errorf("loop_finished = %s", b)

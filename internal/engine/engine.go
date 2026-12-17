@@ -185,12 +185,9 @@ func runPipeline(ctx context.Context, cfg Config, ports Ports, store Store) Outc
 		Stages:        []records.StageRecord{},
 	}
 	r.save()
-	r.emit(cfg.StartedAt, records.EventRunStarted,
-		records.Field{Key: "run_id", Value: cfg.RunID},
-		records.Field{Key: "schema_version", Value: records.SchemaVersion},
-		records.Field{Key: "pipeline", Value: r.state.Pipeline},
-		records.Field{Key: "inputs", Value: r.state.Inputs},
-	)
+	r.emit(cfg.StartedAt, records.RunStarted{
+		RunID: cfg.RunID, SchemaVersion: records.SchemaVersion, Pipeline: r.state.Pipeline, Inputs: r.state.Inputs,
+	})
 	stopWatching := r.watchInterrupts()
 	defer stopWatching()
 	// Stages outside finally stop on the first interrupt.
@@ -307,13 +304,9 @@ func (r *run) runFinally(ctx context.Context, h *pipeline.Hook, level string, sc
 }
 
 func (r *run) emitHookTriggered(level, name string, sc placement, triggerID *string) {
-	var trig any
-	if triggerID != nil {
-		trig = *triggerID
-	}
-	r.emit(r.ports.Clock.Now(), records.EventHookTriggered,
-		records.Field{Key: "level", Value: level}, records.Field{Key: "hook", Value: name}, records.Field{Key: "iteration", Value: iterationValue(sc)},
-		records.Field{Key: "trigger_stage_id", Value: trig})
+	r.emit(r.ports.Clock.Now(), records.HookTriggered{
+		Level: level, Hook: name, Iteration: sc.iterationOrNil(), TriggerStageID: triggerID,
+	})
 }
 
 // records is the record list a stage at sc is appended to.
@@ -344,7 +337,7 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 		*recs = (*recs)[:idx]
 		return res, "", false
 	}
-	r.emit(startedAt, records.EventStageStarted, stageFields(st.ID, sc)...)
+	r.emit(startedAt, records.StageStarted{StageID: st.ID, Iteration: sc.iterationOrNil(), Hook: sc.hookOrNil()})
 
 	if st.Type == pipeline.TypeLoop {
 		r.loopIdx = idx
@@ -360,14 +353,12 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 		}
 	}
 	for i, a := range res.AttemptLog {
-		r.emit(r.ports.Clock.Now(), records.EventStageAttempt,
-			records.Field{Key: "stage_id", Value: st.ID}, records.Field{Key: "iteration", Value: iterationValue(sc)},
-			records.Field{Key: "attempt", Value: i}, records.Field{Key: "failure_reason", Value: a.FailureReason}, records.Field{Key: "resumed", Value: a.Resumed})
+		r.emit(r.ports.Clock.Now(), records.StageAttempt{
+			StageID: st.ID, Iteration: sc.iterationOrNil(), Attempt: i, FailureReason: a.FailureReason, Resumed: a.Resumed,
+		})
 	}
 	for _, stop := range res.Stops {
-		r.emit(r.ports.Clock.Now(), records.EventStageStop,
-			records.Field{Key: "stage_id", Value: st.ID}, records.Field{Key: "iteration", Value: iterationValue(sc)},
-			records.Field{Key: "step", Value: stop.Step}, records.Field{Key: "cause", Value: stop.Cause})
+		r.emit(r.ports.Clock.Now(), records.StageStop{StageID: st.ID, Iteration: sc.iterationOrNil(), Step: stop.Step, Cause: stop.Cause})
 	}
 
 	finishedAt := r.ports.Clock.Now()
@@ -388,8 +379,9 @@ func (r *run) runStage(ctx context.Context, st pipeline.Stage, sc placement) (re
 		r.loopIDs = append(r.loopIDs, st.ID)
 	}
 	r.save()
-	r.emit(finishedAt, records.EventStageFinished, append(stageFields(st.ID, sc),
-		records.Field{Key: "status", Value: res.Status}, records.Field{Key: "reason", Value: res.Reason}, records.Field{Key: "duration_ms", Value: dur})...)
+	r.emit(finishedAt, records.StageFinished{
+		StageID: st.ID, Iteration: sc.iterationOrNil(), Hook: sc.hookOrNil(), Status: res.Status, Reason: res.Reason, DurationMS: dur,
+	})
 	return res, action, true
 }
 
@@ -502,7 +494,7 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 			Iteration: iterations, StartedAt: records.FormatTime(startedAt), Stages: []records.StageRecord{},
 		})
 		r.save()
-		r.emit(startedAt, records.EventIterationStarted, records.Field{Key: "loop_id", Value: st.ID}, records.Field{Key: "iteration", Value: iterations})
+		r.emit(startedAt, records.IterationStarted{LoopID: st.ID, Iteration: iterations})
 		sc := placement{iteration: iterations}
 
 		itExit := ""
@@ -574,16 +566,15 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 		it.FinishedAt = &fin
 		it.Exit = &itExit
 		r.save()
-		r.emit(finishedAt, records.EventIterationFinished,
-			records.Field{Key: "loop_id", Value: st.ID}, records.Field{Key: "iteration", Value: iterations}, records.Field{Key: "exit", Value: itExit})
+		r.emit(finishedAt, records.IterationFinished{LoopID: st.ID, Iteration: iterations, Exit: itExit})
 	}
 
 	r.clearLoopStages()
 	delete(r.context, pipeline.RootLoop)
 	result.Output = map[string]any{"iterations": iterations, "completed_count": completedCount, "exit": loopExit}
-	r.emit(r.ports.Clock.Now(), records.EventLoopFinished,
-		records.Field{Key: "loop_id", Value: st.ID}, records.Field{Key: "exit", Value: loopExit},
-		records.Field{Key: "iterations", Value: iterations}, records.Field{Key: "completed_count", Value: completedCount})
+	r.emit(r.ports.Clock.Now(), records.LoopFinished{
+		LoopID: st.ID, Exit: loopExit, Iterations: iterations, CompletedCount: completedCount,
+	})
 	action := ""
 	if controlAbort {
 		action = pipeline.ActionAbort
@@ -665,21 +656,22 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// stageFields are the fields every stage event starts with. Iteration is
-// null outside the loop, hook outside hooks.
-func stageFields(id string, sc placement) []records.Field {
-	var hook any
-	if sc.hook != "" {
-		hook = sc.hook
-	}
-	return []records.Field{{Key: "stage_id", Value: id}, {Key: "iteration", Value: iterationValue(sc)}, {Key: "hook", Value: hook}}
-}
-
-func iterationValue(sc placement) any {
+// iterationOrNil is an event's iteration: nil (null) outside the loop.
+func (sc placement) iterationOrNil() *int {
 	if sc.iteration == 0 {
 		return nil
 	}
-	return sc.iteration
+	it := sc.iteration
+	return &it
+}
+
+// hookOrNil is an event's hook: nil (null) outside hooks.
+func (sc placement) hookOrNil() *string {
+	if sc.hook == "" {
+		return nil
+	}
+	h := sc.hook
+	return &h
 }
 
 // finish writes the run's final state and run_finished. A failed final
@@ -702,10 +694,7 @@ func (r *run) finish(status string) Outcome {
 		status, code = records.RunFailed, ExitCode(records.RunFailed)
 		r.state.Status, r.state.ExitCode = status, &code
 	}
-	r.emit(finishedAt, records.EventRunFinished,
-		records.Field{Key: "status", Value: status}, records.Field{Key: "exit_code", Value: code},
-		records.Field{Key: "duration_ms", Value: durationMS(r.cfg.StartedAt, finishedAt)},
-	)
+	r.emit(finishedAt, records.RunFinished{Status: status, ExitCode: code, DurationMS: durationMS(r.cfg.StartedAt, finishedAt)})
 	return Outcome{Status: status, ExitCode: code}
 }
 

@@ -28,12 +28,12 @@ func (r *reporter) SaveState(st records.State) error {
 	return err
 }
 
-func (r *reporter) AppendEvent(e records.Event) error {
+func (r *reporter) AppendEvent(e records.Entry) error {
 	err := r.Store.AppendEvent(e)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.storeError("events.jsonl", err)
-	if line, ok := eventLine(e); ok {
+	if line, ok := progressLine(e.Event); ok {
 		fmt.Fprintln(r.w, line)
 	}
 	return err
@@ -48,37 +48,35 @@ func (r *reporter) storeError(file string, err error) {
 	fmt.Fprintf(r.w, "rail: cannot write %s: %v\n", file, err)
 }
 
-// eventLine renders an event as its §2.3 stderr line, if it has one.
-func eventLine(e records.Event) (string, bool) {
-	get := func(k string) any { v, _ := e.Get(k); return v }
-	switch e.Type {
-	case records.EventRunStarted:
-		return fmt.Sprintf("run %v started", get("run_id")), true
-	case records.EventStageStarted:
-		return stageName(e) + " started", true
-	case records.EventStageFinished:
-		line := fmt.Sprintf("%s %v", stageName(e), get("status"))
-		if r, ok := get("reason").(*string); ok && r != nil {
-			line += fmt.Sprintf(" (%s)", *r)
+// progressLine renders an event as its §2.3 stderr line, if it has one.
+func progressLine(e records.Event) (string, bool) {
+	switch e := e.(type) {
+	case records.RunStarted:
+		return fmt.Sprintf("run %s started", e.RunID), true
+	case records.StageStarted:
+		return stageName(e.StageID, e.Iteration, e.Hook) + " started", true
+	case records.StageFinished:
+		line := stageName(e.StageID, e.Iteration, e.Hook) + " " + e.Status
+		if e.Reason != nil {
+			line += fmt.Sprintf(" (%s)", *e.Reason)
 		}
-		return line + fmt.Sprintf(" in %vms", get("duration_ms")), true
-	case records.EventInterruptReceived:
-		return fmt.Sprintf("interrupt received: %v", get("signal")), true
-	case records.EventRunFinished:
-		return fmt.Sprintf("run finished: %v (exit %v) in %vms", get("status"), get("exit_code"), get("duration_ms")), true
+		return line + fmt.Sprintf(" in %dms", e.DurationMS), true
+	case records.InterruptReceived:
+		return "interrupt received: " + e.Signal, true
+	case records.RunFinished:
+		return fmt.Sprintf("run finished: %s (exit %d) in %dms", e.Status, e.ExitCode, e.DurationMS), true
 	}
 	return "", false
 }
 
 // stageName is "[<iteration>] stage <id>[ [<hook>]]".
-func stageName(e records.Event) string {
+func stageName(id string, iteration *int, hook *string) string {
 	var prefix, suffix string
-	if it, _ := e.Get("iteration"); it != nil {
-		prefix = fmt.Sprintf("[%v] ", it)
+	if iteration != nil {
+		prefix = fmt.Sprintf("[%d] ", *iteration)
 	}
-	if h, _ := e.Get("hook"); h != nil {
-		suffix = fmt.Sprintf(" [%v]", h)
+	if hook != nil {
+		suffix = fmt.Sprintf(" [%s]", *hook)
 	}
-	id, _ := e.Get("stage_id")
-	return fmt.Sprintf("%sstage %v%s", prefix, id, suffix)
+	return prefix + "stage " + id + suffix
 }

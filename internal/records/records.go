@@ -2,11 +2,7 @@
 // written to state.json (§8.3) and the events of events.jsonl (§8.4).
 package records
 
-import (
-	"bytes"
-	"encoding/json"
-	"time"
-)
+import "time"
 
 // SchemaVersion is the version of state.json and events.jsonl.
 const SchemaVersion = 1
@@ -89,71 +85,4 @@ type Result struct {
 	Output    any     `json:"output"`
 	SessionID *string `json:"session_id"`
 	Reason    *string `json:"reason"`
-}
-
-// Event types (§8.4).
-const (
-	EventRunStarted        = "run_started"
-	EventStageStarted      = "stage_started"
-	EventStageAttempt      = "stage_attempt"
-	EventStageStop         = "stage_stop"
-	EventStageFinished     = "stage_finished"
-	EventIterationStarted  = "iteration_started"
-	EventIterationFinished = "iteration_finished"
-	EventHookTriggered     = "hook_triggered"
-	EventLoopFinished      = "loop_finished"
-	EventInterruptReceived = "interrupt_received"
-	EventRunFinished       = "run_finished"
-)
-
-// Event is one line of events.jsonl (§8.4).
-type Event struct {
-	Seq    int
-	TS     time.Time
-	Type   string
-	Fields []Field // in the order they are written
-}
-
-// Field is one type-specific key of an event.
-type Field struct {
-	Key   string
-	Value any
-}
-
-// Get returns the value of a type-specific field.
-func (e Event) Get(key string) (any, bool) {
-	for _, f := range e.Fields {
-		if f.Key == key {
-			return f.Value, true
-		}
-	}
-	return nil, false
-}
-
-// MarshalJSON writes seq, ts and type first, then the fields in order.
-func (e Event) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	buf.WriteByte('{')
-	write := func(i int, key string, v any) error {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		k, _ := json.Marshal(key)
-		buf.Write(k)
-		buf.WriteByte(':')
-		b, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		buf.Write(b)
-		return nil
-	}
-	head := []Field{{"seq", e.Seq}, {"ts", FormatTime(e.TS)}, {"type", e.Type}}
-	for i, f := range append(head, e.Fields...) {
-		if err := write(i, f.Key, f.Value); err != nil {
-			return nil, err
-		}
-	}
-	buf.WriteByte('}')
-	return buf.Bytes(), nil
 }

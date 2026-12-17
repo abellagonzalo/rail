@@ -16,7 +16,7 @@ type StageRunner interface {
 // Store persists the run state and the event log (spec §8).
 type Store interface {
 	SaveState(records.State) error
-	AppendEvent(records.Event) error
+	AppendEvent(records.Entry) error
 	// StageFiles returns the sink for the files one stage leaves in the
 	// run directory: its logs (§8.2) and the schema it gives the agent
 	// CLI (§6.1).
