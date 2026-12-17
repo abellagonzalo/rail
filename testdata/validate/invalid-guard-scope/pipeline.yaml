@@ -1,0 +1,37 @@
+version: 1
+name: demo
+inputs:
+  s: {}
+stages:
+  - id: l
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: x
+        type: deterministic
+        run: echo
+      - id: y
+        type: deterministic
+        run: echo
+    on_error:
+      stages:
+        - id: a_typo
+          type: deterministic
+          if: '"typo" in stages && stages.x.status == "ok"'
+          run: echo ${{ stages.x.output }} ${{ stages.y.output }}
+        - id: a_non_literal
+          type: deterministic
+          if: 'inputs.s in stages && stages.x.status == "ok"'
+          run: echo ${{ stages.x.output }} ${{ stages.y.output }}
+        - id: b_typo
+          type: deterministic
+          run: echo ${{ "typo" in stages && stages.x.output }}
+        - id: b_non_literal
+          type: deterministic
+          run: echo ${{ inputs.s in stages && stages.x.output }}
+        - id: c_typo
+          type: deterministic
+          run: 'echo ${{ "typo" in stages ? stages.x.output : "" }}'
+        - id: c_non_literal
+          type: deterministic
+          run: 'echo ${{ inputs.s in stages ? stages.x.output : "" }}'
