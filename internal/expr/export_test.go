@@ -3,6 +3,16 @@ package expr
 // The string-based helpers below compile and evaluate in one call, for
 // tests only: outside tests, validate compiles and the engine evaluates.
 
+// compileSource compiles src with the strict-access patch (spec §10.3).
+func compileSource(src string) (*Program, error) {
+	config := newConfig()
+	tree, err := parse(src, config)
+	if err != nil {
+		return nil, oneLine(err)
+	}
+	return compile(src, tree, config)
+}
+
 // compileText compiles the templated field s, failing with the first
 // expression that does not compile.
 func compileText(s string) (*Text, error) {

@@ -393,7 +393,7 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		return res, false
 	}
 	if st.Type == pipeline.TypeControl {
-		msg, err := render(st, "message", st.Message != "", st.Compiled.Message, r.context)
+		msg, err := render(st, "message", st.Message != "", st.Compiled.Message, r.context, false)
 		if err != nil {
 			return failure(ReasonRender, "message: "+err.Error()), false
 		}
@@ -413,24 +413,24 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 	envLayers := []map[string]string{nil}
 	if st.Type == pipeline.TypeAgent {
 		ar := &AgentRequest{Profile: r.cfg.Pipeline.Agents[st.Agent]}
-		if ar.Prompt, err = render(st, "prompt", st.Prompt != "", st.Compiled.Prompt, r.context); err != nil {
+		if ar.Prompt, err = render(st, "prompt", st.Prompt != "", st.Compiled.Prompt, r.context, false); err != nil {
 			return failure(ReasonRender, "prompt: "+err.Error()), false
 		}
-		if ar.ResumeSession, err = renderSession(st, r.context); err != nil {
+		if ar.ResumeSession, err = render(st, "resume_session", st.ResumeSession != "", st.Compiled.ResumeSession, r.context, true); err != nil {
 			return failure(ReasonRender, "resume_session: "+err.Error()), false
 		}
 		req.Agent = ar
 		envLayers = []map[string]string{ar.Profile.Env}
-	} else if req.Run, err = render(st, "run", st.Run != "", st.Compiled.Run, r.context); err != nil {
+	} else if req.Run, err = render(st, "run", st.Run != "", st.Compiled.Run, r.context, false); err != nil {
 		return failure(ReasonRender, "run: "+err.Error()), false
 	}
-	cwd, err := render(st, "cwd", st.Cwd != "", st.Compiled.Cwd, r.context)
+	cwd, err := render(st, "cwd", st.Cwd != "", st.Compiled.Cwd, r.context, false)
 	if err != nil {
 		return failure(ReasonRender, "cwd: "+err.Error()), false
 	}
 	env := make(map[string]string, len(st.Env))
 	for _, k := range sortedKeys(st.Env) {
-		v, err := render(st, "env."+k, true, st.Compiled.Env[k], r.context)
+		v, err := render(st, "env."+k, true, st.Compiled.Env[k], r.context, false)
 		if err != nil {
 			return failure(ReasonRender, "env."+k+": "+err.Error()), false
 		}
@@ -459,23 +459,17 @@ func (r *run) predicate(st pipeline.Stage) (ok bool, res StageResult) {
 }
 
 // render renders the stage's templated field key, compiled as t; set is
-// whether the stage sets it. An unset field renders as "".
-func render(st pipeline.Stage, key string, set bool, t *expr.Text, context map[string]any) (string, error) {
-	if t == nil {
+// whether the stage sets it. An unset field renders as "". session renders
+// it as a resume_session (§4.6).
+func render(st pipeline.Stage, key string, set bool, t *expr.Text, context map[string]any, session bool) (string, error) {
+	switch {
+	case t == nil:
 		mustBeUnset(st, key, set)
 		return "", nil
+	case session:
+		return t.RenderSession(context)
 	}
 	return t.Render(context)
-}
-
-// renderSession renders the stage's resume_session (§4.6); unset, it is "".
-func renderSession(st pipeline.Stage, context map[string]any) (string, error) {
-	t := st.Compiled.ResumeSession
-	if t == nil {
-		mustBeUnset(st, "resume_session", st.ResumeSession != "")
-		return "", nil
-	}
-	return t.RenderSession(context)
 }
 
 // mustBeUnset panics when the stage sets the field key but carries no
