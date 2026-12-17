@@ -13,10 +13,43 @@ type Template struct {
 	Offset int    // byte offset of Expr in the field
 }
 
-// segment is a piece of a templated field: literal text, or an expression.
+// segment is a piece of a templated field: literal text, or an expression
+// and, once compiled, its program.
 type segment struct {
 	literal string
 	tmpl    *Template
+	prog    *Program
+}
+
+// Text is a compiled templated field (§4.6): its literal text and the
+// compiled program of each of its `${{ }}`.
+type Text struct {
+	segs []segment
+}
+
+// CompileText scans the templated field s and compiles each of its
+// `${{ }}` with compile, in order. compile reports its own failures and
+// returns nil for an expression that does not compile; CompileText then
+// still calls it for every other expression, and returns a nil Text and a
+// nil error. The error is a scan error (an unterminated or empty `${{`).
+func CompileText(s string, compile func(Template) *Program) (*Text, error) {
+	segs, err := scan(s)
+	if err != nil {
+		return nil, err
+	}
+	ok := true
+	for i := range segs {
+		if segs[i].tmpl == nil {
+			continue
+		}
+		if segs[i].prog = compile(*segs[i].tmpl); segs[i].prog == nil {
+			ok = false
+		}
+	}
+	if !ok {
+		return nil, nil
+	}
+	return &Text{segs: segs}, nil
 }
 
 // scan splits a templated field (§4.6). The scanner tracks string literals
@@ -104,20 +137,16 @@ func Templates(s string) ([]Template, error) {
 	return out, nil
 }
 
-// Render renders a templated field (§4.6): strings as-is; numbers,
-// booleans, objects and arrays as compact JSON; null is an error.
-func Render(s string, context map[string]any) (string, error) {
-	segs, err := scan(s)
-	if err != nil {
-		return "", err
-	}
+// Render renders the field (§4.6): strings as-is; numbers, booleans,
+// objects and arrays as compact JSON; null is an error.
+func (t *Text) Render(context map[string]any) (string, error) {
 	var out strings.Builder
-	for _, seg := range segs {
+	for _, seg := range t.segs {
 		if seg.tmpl == nil {
 			out.WriteString(seg.literal)
 			continue
 		}
-		v, err := Eval(seg.tmpl.Expr, context)
+		v, err := seg.prog.Eval(context)
 		if err != nil {
 			return "", fmt.Errorf("${{%s}}: %w", seg.tmpl.Expr, err)
 		}
@@ -134,18 +163,14 @@ func Render(s string, context map[string]any) (string, error) {
 // exactly one ${{ }} with nothing around it the value keeps its type: a
 // string is the session ("" selects cmd), null is "", and any other type is
 // an error. Otherwise it renders like any templated field.
-func RenderSession(s string, context map[string]any) (string, error) {
-	segs, err := scan(s)
-	if err != nil {
-		return "", err
+func (t *Text) RenderSession(context map[string]any) (string, error) {
+	if len(t.segs) != 1 || t.segs[0].tmpl == nil {
+		return t.Render(context)
 	}
-	if len(segs) != 1 || segs[0].tmpl == nil {
-		return Render(s, context)
-	}
-	t := segs[0].tmpl
-	v, err := Eval(t.Expr, context)
+	seg := t.segs[0]
+	v, err := seg.prog.Eval(context)
 	if err != nil {
-		return "", fmt.Errorf("${{%s}}: %w", t.Expr, err)
+		return "", fmt.Errorf("${{%s}}: %w", seg.tmpl.Expr, err)
 	}
 	switch v := v.(type) {
 	case nil:
@@ -153,7 +178,7 @@ func RenderSession(s string, context map[string]any) (string, error) {
 	case string:
 		return v, nil
 	}
-	return "", fmt.Errorf("${{%s}} is a %T, want a string or null", t.Expr, v)
+	return "", fmt.Errorf("${{%s}} is a %T, want a string or null", seg.tmpl.Expr, v)
 }
 
 func renderValue(v any) (string, error) {

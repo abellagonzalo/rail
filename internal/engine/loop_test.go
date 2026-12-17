@@ -13,21 +13,6 @@ import (
 
 // --- builders ------------------------------------------------------------
 
-func control(id, action, msg string) pipeline.Stage {
-	return pipeline.Stage{ID: id, Type: pipeline.TypeControl, Action: action, Message: msg}
-}
-
-func loopStage(id string, max int, body ...pipeline.Stage) pipeline.Stage {
-	return pipeline.Stage{ID: id, Type: pipeline.TypeLoop, MaxIterations: max, Stages: body}
-}
-
-func hook(then string, stages ...pipeline.Stage) *pipeline.Hook {
-	if then == "" {
-		then = pipeline.ThenAbort
-	}
-	return &pipeline.Hook{Then: then, Stages: stages}
-}
-
 func needsHuman(msg string) engine.StageResult {
 	zero := 0
 	return engine.StageResult{Result: records.Result{Status: engine.StatusNeedsHuman, Message: msg, Output: map[string]any{}}, ExitCode: &zero}
@@ -133,7 +118,7 @@ func lines(s ...string) string { return strings.Join(s, "\n") }
 
 // runSeq runs p with a runner that answers each stage from its queue; the
 // last result of a queue repeats.
-func runSeq(t *testing.T, p *pipeline.Pipeline, queues map[string][]engine.StageResult) (engine.Outcome, harness) {
+func runSeq(t *testing.T, p *pipe, queues map[string][]engine.StageResult) (engine.Outcome, harness) {
 	t.Helper()
 	return runFake(t, p, nil, &fakeRunner{queues: queues})
 }
@@ -170,9 +155,9 @@ func TestControlNotFiredIsSkipped(t *testing.T) {
 }
 
 func TestControlMessageRenderErrorIsAnError(t *testing.T) {
-	p := demo(control("stop", "abort", "${{ stages.nope.message }}"))
+	p := demo(control("stop", "abort", "${{ inputs.none }}"))
 	p.OnError = hook("", shellStage("notify", "true"))
-	out, h := runWith(t, p, nil, map[string]engine.StageResult{"notify": completed(nil)})
+	out, h := runWith(t, p, map[string]any{"none": nil}, map[string]engine.StageResult{"notify": completed(nil)})
 	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines(
 		"stop error(render)",
@@ -265,7 +250,7 @@ func TestFinallyFailureFailsCompletedRun(t *testing.T) {
 func TestHooksWithNoStagesEmitNothing(t *testing.T) {
 	p := demo(shellStage("a", "true"))
 	p.OnError = hook("")
-	p.Finally = &pipeline.Hook{}
+	p.Finally = &hookDef{}
 	out, h := runWith(t, p, nil, map[string]engine.StageResult{"a": failed(1, "x")})
 	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines("a error(exit_code)", "run failed 1"))
@@ -273,7 +258,10 @@ func TestHooksWithNoStagesEmitNothing(t *testing.T) {
 
 func TestTriggerIsNotAvailableInFinally(t *testing.T) {
 	p := demo(shellStage("a", "true"))
-	p.Finally = hook("", shellStage("f", "${{ trigger.stage_id }}"))
+	// validate rejects reading trigger in finally: compile the read in
+	// on_error, then move it to finally.
+	p.OnError = hook("", shellStage("f", "${{ trigger.stage_id }}"))
+	p.after = func(p *pipeline.Pipeline) { p.Finally, p.OnError = p.OnError, nil }
 	_, h := runWith(t, p, nil, map[string]engine.StageResult{"a": failed(1, "x")})
 	assertEqual(t, "trace", trace(t, h), lines("a error(exit_code)", "hook pipeline/finally", "f [finally] error(render)", "run failed 1"))
 }
@@ -405,7 +393,7 @@ func TestAbortInsideLoopSkipsEveryOnError(t *testing.T) {
 
 func TestLoopOnErrorThenNextIteration(t *testing.T) {
 	l := loopStage("q", 2, shellStage("a", "true"), shellStage("b", "true"))
-	l.OnError = hook("next_iteration", shellStage("comment", `comment ${{ trigger.stage_id }} ${{ trigger.reason }} ${{ stages.a.status }}`))
+	l.OnError = hook("next_iteration", shellStage("comment", `comment ${{ trigger.stage_id }} ${{ trigger.reason }} ${{ "a" in stages ? stages.a.status : "-" }}`))
 	l.Finally = hook("", withIf(shellStage("fin", "true"), `"b" in stages`))
 	out, h := runSeq(t, demo(l), map[string][]engine.StageResult{
 		"a": {failed(1, "boom"), completed(nil)}, "b": {completed(nil)},
@@ -593,8 +581,16 @@ func TestLoopContextAndPresenceRules(t *testing.T) {
 	fin := shellStage("fin", `fin ${{ loop.completed_count }}`)
 	l := loopStage("q", 2, body)
 	l.Finally = hook("", fin)
-	after := shellStage("after", `${{ loop.iteration }}`)
-	_, h := runSeq(t, demo(l, after), map[string][]engine.StageResult{"a": {completed(nil)}, "fin": {completed(nil)}})
+	// validate rejects reading loop outside the loop: compile the read in
+	// the loop's finally, then move it after the loop.
+	l.Finally.Stages = append(l.Finally.Stages, shellStage("after", `${{ loop.iteration }}`))
+	p := demo(l)
+	p.after = func(p *pipeline.Pipeline) {
+		fin := &p.Stages[0].Finally.Stages
+		p.Stages = append(p.Stages, (*fin)[1])
+		*fin = (*fin)[:1]
+	}
+	_, h := runSeq(t, p, map[string][]engine.StageResult{"a": {completed(nil)}, "fin": {completed(nil)}})
 	var runs []string
 	for _, r := range h.runner.requests {
 		runs = append(runs, r.Run)

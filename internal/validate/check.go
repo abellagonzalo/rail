@@ -129,16 +129,23 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 	}
 }
 
-// templatedFields are a stage's templated fields (§4.6), in a stable order.
-func templatedFields(s *pipeline.Stage) []pipeline.Field {
-	var out []pipeline.Field
+// templatedField is one templated field of a stage (§4.6) and where its
+// compiled form goes.
+type templatedField struct {
+	f   pipeline.Field
+	set func(*expr.Text)
+}
+
+// templatedFields are a stage's templated fields, in a stable order.
+func templatedFields(s *pipeline.Stage) []templatedField {
+	var out []templatedField
 	for _, k := range pipeline.TemplatedKeys {
 		if f, ok := s.Fields[k]; ok {
-			out = append(out, f)
+			out = append(out, templatedField{f, func(t *expr.Text) { s.Compiled.SetText(k, t) }})
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.EnvFields)) {
-		out = append(out, s.EnvFields[k])
+		out = append(out, templatedField{s.EnvFields[k], func(t *expr.Text) { s.Compiled.SetEnv(k, t) }})
 	}
 	return out
 }
@@ -158,22 +165,27 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 		if a := c.compile(s.If, f, 0, "if"); a != nil {
 			ifGuards = a.TopGuards
 			c.refs(a, f, 0, s.If, at, nil)
+			s.Compiled.If = a.Program
 		}
 	}
-	for _, f := range templatedFields(s) {
+	for _, tf := range templatedFields(s) {
+		f := tf.f
 		if c.errs.InError(f) {
 			continue
 		}
-		tmpls, err := expr.Templates(f.Value)
+		text, err := expr.CompileText(f.Value, func(t expr.Template) *expr.Program {
+			a := c.compile(t.Expr, f, t.Offset, "${{ }}")
+			if a == nil {
+				return nil
+			}
+			c.refs(a, f, t.Offset, t.Expr, at, ifGuards)
+			return a.Program
+		})
 		if err != nil {
 			c.failUnkeyed(f.At(0), "expr-syntax", f.Path, "%v", err)
 			continue
 		}
-		for _, t := range tmpls {
-			if a := c.compile(t.Expr, f, t.Offset, "${{ }}"); a != nil {
-				c.refs(a, f, t.Offset, t.Expr, at, ifGuards)
-			}
-		}
+		tf.set(text)
 	}
 }
 

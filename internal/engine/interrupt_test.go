@@ -96,7 +96,7 @@ func (r *sigRunner) ran(id string) *engine.Request {
 	return nil
 }
 
-func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcome, harness) {
+func runSignals(t *testing.T, p *pipe, r *sigRunner) (engine.Outcome, harness) {
 	t.Helper()
 	r.sigs = make(chan string, 8)
 	r.received = make(chan struct{}, 8)
@@ -107,7 +107,7 @@ func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcom
 	}}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
+		Pipeline: p.build(t, nil), PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
 	done := make(chan struct{})

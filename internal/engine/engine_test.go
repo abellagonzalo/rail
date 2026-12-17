@@ -131,11 +131,6 @@ func (c *fakeClock) Now() time.Time {
 
 var start = time.Date(2026, 12, 12, 14, 30, 5, 123_000_000, time.UTC)
 
-func shellStage(id, run string) pipeline.Stage {
-	return pipeline.Stage{ID: id, Type: pipeline.TypeDeterministic, Run: run,
-		Timeout: pipeline.DefaultTimeout, ParseJSON: pipeline.ParseJSONAuto}
-}
-
 func completed(output any) engine.StageResult {
 	zero := 0
 	return engine.StageResult{Result: records.Result{Status: engine.StatusCompleted, Output: output}, ExitCode: &zero}
@@ -151,12 +146,12 @@ type harness struct {
 	store  *fakeStore
 }
 
-func run(t *testing.T, stages []pipeline.Stage, results map[string]engine.StageResult) (engine.Outcome, harness) {
+func run(t *testing.T, stages []stage, results map[string]engine.StageResult) (engine.Outcome, harness) {
 	t.Helper()
 	h := harness{runner: &fakeRunner{results: results}, store: &fakeStore{}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline:     &pipeline.Pipeline{Version: 1, Name: "demo", Stages: stages},
+		Pipeline:     demo(stages...).build(t, nil),
 		PipelineFile: "/work/pipeline.yaml",
 		RunID:        "20261212T143005Z-a1b2c3",
 		PID:          4242,
@@ -192,7 +187,7 @@ func assertEqual(t *testing.T, name, got, want string) {
 // --- tests ---------------------------------------------------------------
 
 func TestSingleStageCompletes(t *testing.T) {
-	out, h := run(t, []pipeline.Stage{shellStage("setup", "echo hi")},
+	out, h := run(t, []stage{shellStage("setup", "echo hi")},
 		map[string]engine.StageResult{"setup": completed("hi")})
 
 	if out.Status != records.RunCompleted || out.ExitCode != 0 {
@@ -246,7 +241,7 @@ func TestSingleStageCompletes(t *testing.T) {
 
 func TestErrorStopsLaterStagesAndFailsRun(t *testing.T) {
 	out, h := run(t,
-		[]pipeline.Stage{shellStage("a", "true"), shellStage("b", "exit 3"), shellStage("c", "true")},
+		[]stage{shellStage("a", "true"), shellStage("b", "exit 3"), shellStage("c", "true")},
 		map[string]engine.StageResult{"a": completed(""), "b": failed(3, "exit code 3: boom")})
 
 	if out.Status != records.RunFailed || out.ExitCode != 1 {
@@ -290,7 +285,7 @@ func TestErrorStopsLaterStagesAndFailsRun(t *testing.T) {
 }
 
 func TestStateIsSavedWhileStageRuns(t *testing.T) {
-	_, h := run(t, []pipeline.Stage{shellStage("a", "true")},
+	_, h := run(t, []stage{shellStage("a", "true")},
 		map[string]engine.StageResult{"a": completed(nil)})
 
 	// The state saved before the runner is called shows the stage running.
@@ -315,11 +310,11 @@ func TestRequestCarriesResolvedCwdAndLayeredEnv(t *testing.T) {
 	rel := shellStage("rel", "true")
 	rel.Cwd = "sub/dir"
 	rel.Env = map[string]string{"SHARED": "stage", "ONLY": "1"}
-	rel.Timeout = 30 * time.Second
+	rel.Timeout = "30s"
 	rel.ParseJSON = pipeline.ParseJSONNever
 	def := shellStage("def", "echo ok")
 
-	_, h := run(t, []pipeline.Stage{abs, rel, def},
+	_, h := run(t, []stage{abs, rel, def},
 		map[string]engine.StageResult{"abs": completed(nil), "rel": completed(nil), "def": completed(nil)})
 
 	got := h.runner.requests

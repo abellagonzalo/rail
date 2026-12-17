@@ -6,6 +6,8 @@ package pipeline
 import (
 	"time"
 	"unicode/utf8"
+
+	"github.com/abellagonzalo/rail/internal/expr"
 )
 
 // Pos is a 1-based line and column in the pipeline file.
@@ -255,4 +257,49 @@ type Stage struct {
 	Fields map[string]Field
 	// EnvFields locates each value of Env, by key.
 	EnvFields map[string]Field
+
+	// Compiled is the stage's `if` and templated fields, compiled by
+	// validate. Decoding leaves it empty.
+	Compiled Compiled
+}
+
+// Compiled holds a stage's compiled expressions: the `if` predicate and
+// each templated field (§4.6). A field is nil exactly when the stage does
+// not set it. validate.Validate fills it in; the engine evaluates it and
+// never compiles from the source strings.
+type Compiled struct {
+	If            *expr.Program
+	Run           *expr.Text
+	Prompt        *expr.Text
+	Cwd           *expr.Text
+	ResumeSession *expr.Text
+	Message       *expr.Text
+	Env           map[string]*expr.Text // by key; nil when the stage sets no env
+}
+
+// SetText records the compiled form of the templated field key, one of
+// TemplatedKeys.
+func (c *Compiled) SetText(key string, t *expr.Text) {
+	switch key {
+	case "run":
+		c.Run = t
+	case "prompt":
+		c.Prompt = t
+	case "cwd":
+		c.Cwd = t
+	case "resume_session":
+		c.ResumeSession = t
+	case "message":
+		c.Message = t
+	default:
+		panic("pipeline: " + key + " is not a templated field")
+	}
+}
+
+// SetEnv records the compiled form of env.<key>.
+func (c *Compiled) SetEnv(key string, t *expr.Text) {
+	if c.Env == nil {
+		c.Env = map[string]*expr.Text{}
+	}
+	c.Env[key] = t
 }

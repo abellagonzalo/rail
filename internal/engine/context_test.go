@@ -8,21 +8,20 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
-	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/records"
 )
 
-func runWith(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, results map[string]engine.StageResult) (engine.Outcome, harness) {
+func runWith(t *testing.T, p *pipe, inputs map[string]any, results map[string]engine.StageResult) (engine.Outcome, harness) {
 	t.Helper()
 	return runFake(t, p, inputs, &fakeRunner{results: results})
 }
 
-func runFake(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, runner *fakeRunner) (engine.Outcome, harness) {
+func runFake(t *testing.T, p *pipe, inputs map[string]any, runner *fakeRunner) (engine.Outcome, harness) {
 	t.Helper()
 	h := harness{runner: runner, store: &fakeStore{}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline:     p,
+		Pipeline:     p.build(t, inputs),
 		PipelineFile: "/work/pipeline.yaml",
 		RunID:        "20261212T143005Z-a1b2c3",
 		PID:          4242,
@@ -33,15 +32,6 @@ func runFake(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, runner *
 	}
 	out := engine.Run(context.Background(), cfg, engine.Ports{Runner: h.runner, RunDirs: dirsOf(h.store), Clock: clock})
 	return out, h
-}
-
-func demo(stages ...pipeline.Stage) *pipeline.Pipeline {
-	return &pipeline.Pipeline{Version: 1, Name: "demo", Stages: stages}
-}
-
-func withIf(s pipeline.Stage, cond string) pipeline.Stage {
-	s.If = cond
-	return s
 }
 
 // finalResult is a stage's result and exit code in the last saved state.
@@ -84,9 +74,9 @@ func TestFalsePredicateSkipsStage(t *testing.T) {
 }
 
 func TestPredicateErrorFailsStage(t *testing.T) {
-	for _, cond := range []string{`stages.nope.status == "x"`, `inputs.repo`} {
+	for _, cond := range []string{`inputs.obj.nope == "x"`, `inputs.repo`} {
 		out, h := runWith(t, demo(withIf(shellStage("a", "true"), cond), shellStage("b", "true")),
-			map[string]any{"repo": "org/app"}, nil)
+			map[string]any{"repo": "org/app", "obj": map[string]any{}}, nil)
 		if out.Status != records.RunFailed || out.ExitCode != 1 {
 			t.Fatalf("%s: outcome = %+v", cond, out)
 		}
@@ -118,15 +108,15 @@ func TestTemplatesAreRenderedBeforeTheRunnerSeesThem(t *testing.T) {
 
 func TestRenderErrorFailsStage(t *testing.T) {
 	cwd := shellStage("a", "true")
-	cwd.Cwd = "${{ stages.x.output }}"
+	cwd.Cwd = "${{ inputs.obj.nope }}"
 	env := shellStage("a", "true")
-	env.Env = map[string]string{"K": "${{ inputs.repo"}
-	for name, s := range map[string]pipeline.Stage{
+	env.Env = map[string]string{"K": "${{ inputs.none }}"}
+	for name, s := range map[string]stage{
 		"run": shellStage("a", `echo ${{ inputs.none }}`),
 		"cwd": cwd,
 		"env": env,
 	} {
-		out, h := runWith(t, demo(s), map[string]any{"none": nil, "repo": "r"}, nil)
+		out, h := runWith(t, demo(s), map[string]any{"none": nil, "obj": map[string]any{}}, nil)
 		if out.ExitCode != 1 || len(h.runner.requests) != 0 {
 			t.Errorf("%s: outcome %+v, runner calls %d", name, out, len(h.runner.requests))
 		}

@@ -14,7 +14,7 @@ import (
 
 // probe is a stage whose run renders the given roots of the context as one
 // JSON object, so the request shows what the engine put there.
-func probe(id string, roots ...string) pipeline.Stage {
+func probe(id string, roots ...string) stage {
 	parts := make([]string, len(roots))
 	for i, r := range roots {
 		parts[i] = `"` + r + `": ` + r

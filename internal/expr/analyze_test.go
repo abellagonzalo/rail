@@ -138,3 +138,14 @@ func TestAnalyzeSyntaxErrorOffset(t *testing.T) {
 		}
 	}
 }
+
+// Analyze hands back the program it compiled, ready to evaluate.
+func TestAnalyzeReturnsItsProgram(t *testing.T) {
+	a, err := expr.Analyze(`inputs.n == 11`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.Program.EvalBool(ctx()); err != nil || !got {
+		t.Errorf("EvalBool = %v, %v; want true", got, err)
+	}
+}

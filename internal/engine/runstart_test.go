@@ -22,7 +22,7 @@ func startRun(t *testing.T, dirs *fakeRunDirs, sigs chan string) engine.Outcome 
 	r := &sigRunner{}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
+		Pipeline: p.build(t, nil), PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
 	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: r, RunDirs: dirs, Clock: clock, Interrupts: sigs})
@@ -101,7 +101,7 @@ func TestRunThatStartsIsClosedNotRemoved(t *testing.T) {
 	dirs := dirsOf(store)
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline: demo(shellStage("a", "sleep")), PipelineFile: "/work/pipeline.yaml",
+		Pipeline: demo(shellStage("a", "sleep")).build(t, nil), PipelineFile: "/work/pipeline.yaml",
 		RunID: "20261212T143005Z-a1b2c3", PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
 	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: r, RunDirs: dirs, Clock: clock, Interrupts: r.sigs})
@@ -119,7 +119,7 @@ func TestRunDirectoryIsClosedOnPanic(t *testing.T) {
 	dirs := dirsOf(&fakeStore{})
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
-		Pipeline: demo(shellStage("a", "true")), PipelineFile: "/work/pipeline.yaml",
+		Pipeline: demo(shellStage("a", "true")).build(t, nil), PipelineFile: "/work/pipeline.yaml",
 		RunID: "20261212T143005Z-a1b2c3", PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
 	func() {

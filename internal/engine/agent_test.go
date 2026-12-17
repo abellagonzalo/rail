@@ -8,16 +8,19 @@ import (
 	"github.com/abellagonzalo/rail/internal/pipeline"
 )
 
-var claude = &pipeline.AgentProfile{Name: "claude", Cmd: []string{"claude"}, ResumeCmd: []string{"claude", "--resume={{session_id}}"},
-	Env: map[string]string{"CLAUDE_FLAG": "profile", "SHARED": "profile"}}
-
-func agentStage(id, prompt string) pipeline.Stage {
-	return pipeline.Stage{ID: id, Type: pipeline.TypeAgent, Agent: "claude", Prompt: prompt, Timeout: pipeline.DefaultTimeout}
+// claude is the agent profile of agentPipeline.
+var claude = map[string]any{
+	"cmd": []string{"claude"}, "resume_cmd": []string{"claude", "--resume={{session_id}}"}, "prompt_via": "stdin",
+	"env": map[string]string{"CLAUDE_FLAG": "profile", "SHARED": "profile"},
 }
 
-func agentPipeline(stages ...pipeline.Stage) *pipeline.Pipeline {
+func agentStage(id, prompt string) stage {
+	return stage{ID: id, Type: pipeline.TypeAgent, Agent: "claude", Prompt: prompt}
+}
+
+func agentPipeline(stages ...stage) *pipe {
 	p := demo(stages...)
-	p.Agents = map[string]*pipeline.AgentProfile{"claude": claude}
+	p.Agents = map[string]map[string]any{"claude": claude}
 	return p
 }
 
@@ -36,7 +39,7 @@ func TestAgentStageGetsItsRenderedFieldsAndProfile(t *testing.T) {
 		map[string]engine.StageResult{"implement": withSession(completed(map[string]any{}), "s-1"), "open_pr": completed(map[string]any{})})
 
 	req := h.runner.requests[0]
-	if req.Agent == nil || req.Agent.Profile != claude || req.Agent.Prompt != "Implement #11\n" || req.Agent.ResumeSession != "" || req.OutputSchema["type"] != "object" {
+	if req.Agent == nil || req.Agent.Profile.Name != "claude" || req.Agent.Prompt != "Implement #11\n" || req.Agent.ResumeSession != "" || req.OutputSchema["type"] != "object" {
 		t.Errorf("implement request = %+v", req)
 	}
 	// rail's environment, then the profile's env, then the stage's (§6.1).
