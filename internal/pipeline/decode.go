@@ -646,7 +646,7 @@ var promptVias = []string{PromptViaArg, PromptViaStdin}
 func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 	p := &AgentProfile{Pos: pos(n), Name: name, PromptVia: PromptViaArg, MaxRepairRetries: DefaultMaxRepairRetries}
 	m, ok := d.fields(n, path, "an agent profile", "cmd", "resume_cmd", "prompt_via", "inject_schema_in_prompt",
-		"env", "extract_path", "session_id_path", "error_if", "error_message_path", "fatal_patterns", "max_repair_retries")
+		"env", "extract_path", "session_id_path", "error_if", "error_message_path", "exhausted_patterns", "fatal_patterns", "max_repair_retries")
 	if !ok {
 		return p
 	}
@@ -686,6 +686,9 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 		if v, ok := m[key]; ok {
 			*dst, _ = d.str(v, join(path, key), key)
 		}
+	}
+	if v, ok := m["exhausted_patterns"]; ok {
+		p.ExhaustedPatterns = d.stringFields(v, join(path, "exhausted_patterns"), "exhausted_patterns")
 	}
 	if v, ok := m["fatal_patterns"]; ok {
 		p.FatalPatterns = d.stringFields(v, join(path, "fatal_patterns"), "fatal_patterns")

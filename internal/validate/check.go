@@ -95,8 +95,9 @@ func (c *checker) check() {
 	}
 }
 
-// profile compiles a profile's selectors and fatal patterns (§9.2). A field
-// already in error (template-not-allowed, wrong-type) is not compiled.
+// profile compiles a profile's selectors and its exhausted and fatal
+// patterns (§9.2). A field already in error (template-not-allowed,
+// wrong-type) is not compiled.
 func (c *checker) profile(p *pipeline.AgentProfile) {
 	if p == nil {
 		return
@@ -113,12 +114,17 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 			c.failField(f, f.At(0), "selector-syntax", "%s does not compile: %v", sel.key, err)
 		}
 	}
-	for _, f := range p.FatalPatterns {
-		if c.errs.InError(f) {
-			continue
-		}
-		if _, err := regexp.Compile(f.Value); err != nil {
-			c.failField(f, f.At(0), "regex-syntax", "fatal pattern does not compile: %v", err)
+	for _, list := range []struct {
+		kind   string
+		fields []pipeline.Field
+	}{{"exhausted pattern", p.ExhaustedPatterns}, {"fatal pattern", p.FatalPatterns}} {
+		for _, f := range list.fields {
+			if c.errs.InError(f) {
+				continue
+			}
+			if _, err := regexp.Compile(f.Value); err != nil {
+				c.failField(f, f.At(0), "regex-syntax", "%s does not compile: %v", list.kind, err)
+			}
 		}
 	}
 }

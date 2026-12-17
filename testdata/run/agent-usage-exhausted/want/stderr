@@ -1,0 +1,14 @@
+run 20261212T143005Z-a1b2c3 started
+stage work started
+[1] stage implement started
+[1] stage implement completed in 200ms
+[2] stage implement started
+[2] stage implement error (usage_exhausted) in 200ms
+[2] stage defer [on_error] started
+[2] stage defer [on_error] completed in 100ms
+[2] stage stop_on_usage [on_error] started
+[2] stage stop_on_usage [on_error] completed in 100ms
+stage work completed in 1700ms
+stage report started
+stage report completed in 100ms
+run finished: completed (exit 0) in 2100ms

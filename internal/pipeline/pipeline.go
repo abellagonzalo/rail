@@ -113,9 +113,11 @@ type AgentProfile struct {
 	SessionIDPath    string
 	ErrorIf          string
 	ErrorMessagePath string
-	// FatalPatterns are Go RE2 regexes, each with its location.
-	FatalPatterns    []Field
-	MaxRepairRetries int
+	// ExhaustedPatterns and FatalPatterns are Go RE2 regexes, each with its
+	// location. Exhausted patterns are checked first (§6.3).
+	ExhaustedPatterns []Field
+	FatalPatterns     []Field
+	MaxRepairRetries  int
 
 	// Fields locates extract_path, session_id_path, error_if and
 	// error_message_path.

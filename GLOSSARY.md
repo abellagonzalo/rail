@@ -66,11 +66,15 @@ _Avoid_: Retry (rail never retries a stage that failed for any other reason)
 **CLI error**:
 A failure the agent's CLI reports in its own structured output (a refusal, a turn limit, an auth failure), as opposed to an error the agent reports in its envelope.
 
+**Usage exhausted**:
+The reason an agent stage fails when the agent's output matches one of its profile's exhausted patterns: the agent ran out of usage or credit. The failure is the run's, not the work's, so a pipeline can stop without blaming what it was working on. Checked before fatal patterns.
+_Avoid_: Rate limit, quota error
+
 **Trigger**:
 The stage result that caused a hook to run, together with the id of the stage that produced it: a needs-human or error result from the loop body or, for pipeline hooks, from a top-level stage (the loop included). Only `on_error` and `on_needs_human` hooks see it; a `finally` hook never does.
 
 **Reason**:
-Why a stage result is an error: whether the runner decided it (exit code, timeout, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, the run was interrupted, or a store error ended the loop. Empty on every result that is not an error.
+Why a stage result is an error: whether the runner decided it (exit code, timeout, usage exhausted, fatal pattern, CLI error, render, predicate, invalid output), the work itself reported it, a hook failed, an abort was fired, the run was interrupted, or a store error ended the loop. Empty on every result that is not an error.
 
 **Abort**:
 A deliberate stop fired by a control stage: it skips every `on_error` hook, runs the `finally` hooks, and ends the run as failed.

@@ -1,0 +1,53 @@
+version: 1
+name: agent-usage-exhausted
+default_agent: claude
+
+agents:
+  claude:
+    cmd: ["claude", "-p", "--output-format", "json", "--json-schema", "{{schema}}"]
+    prompt_via: stdin
+    extract_path: ".structured_output"
+    session_id_path: ".session_id"
+    error_if: '.is_error or .subtype != "success"'
+    error_message_path: ".result"
+    exhausted_patterns: ["You've hit your .* limit", "Credit balance is too low"]
+    fatal_patterns: ["You've hit your", "Not logged in"]
+    max_repair_retries: 1
+
+stages:
+  - id: work
+    type: loop
+    max_iterations: 3
+    stages:
+      - id: implement
+        type: agent
+        prompt: Implement the next issue
+        output_schema:
+          type: object
+          properties:
+            summary: { type: string }
+          required: [summary]
+    on_error:
+      then: next_iteration
+      stages:
+        - id: defer
+          type: deterministic
+          if: 'trigger.reason == "usage_exhausted"'
+          run: 'echo "deferred (${{ trigger.reason }}): ${{ trigger.message }}"'
+        - id: stop_on_usage
+          type: control
+          if: 'trigger.reason == "usage_exhausted"'
+          action: break
+          message: "Stopped: usage exhausted on ${{ trigger.stage_id }}"
+        - id: stop_on_systemic
+          type: control
+          if: 'trigger.reason in ["fatal_pattern", "cli_error"]'
+          action: abort
+  - id: report
+    type: deterministic
+    run: 'echo "work ${{ stages.work.status }}: ${{ stages.work.message }}"'
+on_error:
+  stages:
+    - id: notify_failure
+      type: deterministic
+      run: 'echo "failed: ${{ trigger.stage_id }} (${{ trigger.reason }})"'

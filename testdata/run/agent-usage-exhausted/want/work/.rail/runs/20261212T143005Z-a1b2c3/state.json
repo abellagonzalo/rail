@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "run_id": "20261212T143005Z-a1b2c3",
+  "pid": 0,
+  "pipeline": {
+    "name": "agent-usage-exhausted",
+    "file": "$WORK/pipeline.yaml"
+  },
+  "status": "completed",
+  "exit_code": 0,
+  "signal": null,
+  "started_at": "2026-12-12T14:30:05.123Z",
+  "finished_at": "2026-12-12T14:30:07.223Z",
+  "inputs": {},
+  "trigger": null,
+  "stages": [
+    {
+      "id": "work",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:05.223Z",
+      "finished_at": "2026-12-12T14:30:06.923Z",
+      "duration_ms": 1700,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "Stopped: usage exhausted on implement",
+        "output": {
+          "completed_count": 1,
+          "exit": "break",
+          "iterations": 2
+        },
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": [
+        {
+          "iteration": 1,
+          "started_at": "2026-12-12T14:30:05.323Z",
+          "finished_at": "2026-12-12T14:30:05.723Z",
+          "exit": "end",
+          "trigger": null,
+          "stages": [
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.423Z",
+              "finished_at": "2026-12-12T14:30:05.623Z",
+              "duration_ms": 200,
+              "exit_code": 0,
+              "attempts": 1,
+              "result": {
+                "status": "completed",
+                "message": "mock completed",
+                "output": {
+                  "branch": "mock branch",
+                  "summary": "mock summary"
+                },
+                "session_id": "mock-session-1",
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        },
+        {
+          "iteration": 2,
+          "started_at": "2026-12-12T14:30:05.823Z",
+          "finished_at": "2026-12-12T14:30:06.723Z",
+          "exit": "break",
+          "trigger": {
+            "stage_id": "implement",
+            "status": "error",
+            "message": "You've hit your 5-hour limit · resets 7:30pm (UTC)",
+            "output": null,
+            "session_id": "mock-session-2",
+            "reason": "usage_exhausted"
+          },
+          "stages": [
+            {
+              "id": "implement",
+              "hook": null,
+              "started_at": "2026-12-12T14:30:05.923Z",
+              "finished_at": "2026-12-12T14:30:06.123Z",
+              "duration_ms": 200,
+              "exit_code": 1,
+              "attempts": 1,
+              "result": {
+                "status": "error",
+                "message": "You've hit your 5-hour limit · resets 7:30pm (UTC)",
+                "output": null,
+                "session_id": "mock-session-2",
+                "reason": "usage_exhausted"
+              },
+              "iterations": null
+            },
+            {
+              "id": "defer",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:06.323Z",
+              "finished_at": "2026-12-12T14:30:06.423Z",
+              "duration_ms": 100,
+              "exit_code": 0,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "",
+                "output": "deferred (usage_exhausted): You've hit your 5-hour limit · resets 7:30pm (UTC)",
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_on_usage",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:06.523Z",
+              "finished_at": "2026-12-12T14:30:06.623Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "completed",
+                "message": "Stopped: usage exhausted on implement",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:07.023Z",
+      "finished_at": "2026-12-12T14:30:07.123Z",
+      "duration_ms": 100,
+      "exit_code": 0,
+      "attempts": null,
+      "result": {
+        "status": "completed",
+        "message": "",
+        "output": "work completed: Stopped: usage exhausted on implement",
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    }
+  ]
+}

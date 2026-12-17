@@ -31,7 +31,7 @@ func New(proc runner.Process) *Runner { return &Runner{proc: proc} }
 type compiledProfile struct {
 	*pipeline.AgentProfile
 	extract, session, errorIf, errorMessage *selector.Selector
-	fatal                                   []*regexp.Regexp
+	exhausted, fatal                        []*regexp.Regexp
 }
 
 func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
@@ -54,13 +54,21 @@ func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
 		}
 		*sel.dst = s
 	}
-	for _, f := range p.FatalPatterns {
-		pat := f.Value
-		re, err := regexp.Compile(pat)
-		if err != nil {
-			return nil, fmt.Errorf("fatal pattern %q: %v", pat, err)
+	for _, list := range []struct {
+		kind string
+		src  []pipeline.Field
+		dst  *[]*regexp.Regexp
+	}{
+		{"exhausted pattern", p.ExhaustedPatterns, &out.exhausted},
+		{"fatal pattern", p.FatalPatterns, &out.fatal},
+	} {
+		for _, f := range list.src {
+			re, err := regexp.Compile(f.Value)
+			if err != nil {
+				return nil, fmt.Errorf("%s %q: %v", list.kind, f.Value, err)
+			}
+			*list.dst = append(*list.dst, re)
 		}
-		out.fatal = append(out.fatal, re)
 	}
 	return out, nil
 }
@@ -207,7 +215,21 @@ func check(prof *compiledProfile, res runner.ProcResult, parsed any, parseErr er
 	errorIf := parseErr == nil && prof.errorIf != nil && prof.errorIf.Truth(context.Background(), parsed)
 	exitFailed := res.ExitCode == nil || *res.ExitCode != 0
 
-	// 2. Fatal patterns: stderr always, stdout only when the run failed.
+	// 2. Exhausted, then fatal patterns: stderr always, stdout only when the
+	// run failed. An exhausted pattern keeps the CLI's own words, which say
+	// when the usage resets.
+	for _, re := range prof.exhausted {
+		switch {
+		case re.Match(res.Stderr):
+			return verdict{reason: engine.ReasonUsageExhausted, message: matchedLine(re, res.Stderr)}
+		case (exitFailed || errorIf) && re.Match(res.Stdout):
+			msg := matchedLine(re, res.Stdout)
+			if parseErr == nil && prof.errorMessage != nil {
+				msg = cliErrorMessage(prof, parsed, res.Stderr)
+			}
+			return verdict{reason: engine.ReasonUsageExhausted, message: msg}
+		}
+	}
 	for _, re := range prof.fatal {
 		if re.Match(res.Stderr) || ((exitFailed || errorIf) && re.Match(res.Stdout)) {
 			return verdict{reason: engine.ReasonFatalPattern, message: fmt.Sprintf("fatal pattern %q matched", re.String())}
@@ -252,6 +274,17 @@ func check(prof *compiledProfile, res runner.ProcResult, parsed any, parseErr er
 	}
 	// 7. A valid envelope.
 	return verdict{env: env}
+}
+
+// matchedLine is the line of b holding re's first match, trimmed of spaces.
+func matchedLine(re *regexp.Regexp, b []byte) string {
+	loc := re.FindIndex(b)
+	start := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
+	end := len(b)
+	if i := bytes.IndexByte(b[loc[0]:], '\n'); i >= 0 {
+		end = loc[0] + i
+	}
+	return strings.TrimSpace(string(b[start:end]))
 }
 
 // cliErrorMessage is error_message_path's result, or the first line of
