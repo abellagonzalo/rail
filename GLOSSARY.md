@@ -56,7 +56,7 @@ _Avoid_: Base schema, CLI schema
 The schema rail checks a reply against and shows the agent in the injected block and the repair block's schema lines: the base envelope schema when the stage has no `output_schema`, otherwise one whose `output` must match the `output_schema` only when `status` is `completed`.
 
 **Attempt**:
-One invocation of an agent's CLI within a single agent stage: the first run, or one of its repair retries.
+One run of a stage's subprocess. A shell stage makes exactly one; an agent stage makes a first run of its agent's CLI plus one per repair retry.
 _Avoid_: Try, call
 
 **Repair retry**:

@@ -124,22 +124,14 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 			return stoppedBetween(out, ctx.Err(), req.Timeout)
 		}
 		resumed := inv.sessionID != ""
-		res, err := r.spawn(ctx, prof, req, inv, cliSchema, schemaFile)
-		if err != nil {
-			out.Result = runner.ErrorResult(engine.ReasonExitCode, runner.StartMessage(err))
-			return withAttempt(out, engine.ReasonExitCode, resumed)
+		o := r.attempt(ctx, prof, req, inv, cliSchema, schemaFile, n)
+		if o.End != nil { // not started, or check 1: stdout is not parsed
+			out.Result, out.Stops, out.ExitCode = o.End.Result, o.End.Stops, o.End.ExitCode
+			return withAttempt(out, *o.End.Reason, resumed)
 		}
-		if req.Files != nil {
-			_ = req.Files.WriteLog(n, "prompt", []byte(inv.prompt))
-			_ = req.Files.WriteLog(n, "stdout", res.Stdout)
-			_ = req.Files.WriteLog(n, "stderr", res.Stderr)
-		}
+		res := o.Res
 		out.ExitCode = res.ExitCode
 
-		if stopped, ok := runner.Stopped(res, req.Timeout); ok { // check 1; stdout is not parsed
-			out.Result, out.Stops = stopped.Result, stopped.Stops
-			return withAttempt(out, *stopped.Reason, resumed)
-		}
 		parsed, parseErr := jsonx.ParseOne(res.Stdout)
 		parseErr = runner.StdoutJSONError(parseErr)
 		if parseErr == nil && prof.session != nil {
@@ -152,11 +144,8 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 		}
 		v := check(prof, res, parsed, parseErr, req.OutputSchema)
 		if v.reason == "" {
-			out.Result = engine.Result{Status: v.env.Status, Message: v.env.Message, Output: v.env.Output, SessionID: sessionID}
-			if v.env.Status == engine.StatusError {
-				reported := engine.ReasonReported
-				out.Reason = &reported
-			}
+			out.Result = runner.EnvelopeResult(v.env).Result
+			out.SessionID = sessionID
 			return withAttempt(out, "", resumed)
 		}
 		out = withAttempt(out, v.reason, resumed)
@@ -172,7 +161,9 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	}
 }
 
-func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Request, inv invocation, schema, schemaFile string) (runner.ProcResult, error) {
+// attempt runs attempt n of inv. The prompt log is written only when the
+// subprocess started, next to the stdout and stderr logs Attempt writes.
+func (r *Runner) attempt(ctx context.Context, prof *compiledProfile, req engine.Request, inv invocation, schema, schemaFile string, n int) runner.Outcome {
 	args := prof.Cmd
 	if inv.sessionID != "" {
 		args = prof.ResumeCmd
@@ -184,9 +175,13 @@ func (r *Runner) spawn(ctx context.Context, prof *compiledProfile, req engine.Re
 	} else {
 		values["prompt"] = inv.prompt
 	}
-	return r.proc.Spawn(ctx, runner.Command{
+	o := runner.Attempt(ctx, r.proc, runner.Command{
 		Args: substitute(args, values), Cwd: req.Cwd, Env: req.Env, Stdin: stdin, Force: req.Force,
-	})
+	}, req.Files, n, req.Timeout)
+	if req.Files != nil && o.Started() {
+		_ = req.Files.WriteLog(n, "prompt", []byte(inv.prompt))
+	}
+	return o
 }
 
 var placeholder = regexp.MustCompile(`\{\{(prompt|schema|schema_file|session_id)\}\}`)

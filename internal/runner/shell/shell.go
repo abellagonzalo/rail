@@ -24,29 +24,20 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	ctx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
 
-	res, err := r.proc.Spawn(ctx, runner.Command{
+	o := runner.Attempt(ctx, r.proc, runner.Command{
 		Args: []string{"sh", "-c", req.Run}, Cwd: req.Cwd, Env: req.Env, Force: req.Force,
-	})
-	if err != nil {
-		return runner.Failure(engine.ReasonExitCode, runner.StartMessage(err))
+	}, req.Files, 0, req.Timeout)
+	if o.End != nil {
+		return *o.End
 	}
-	if req.Files != nil {
-		_ = req.Files.WriteLog(0, "stdout", res.Stdout)
-		_ = req.Files.WriteLog(0, "stderr", res.Stderr)
-	}
-	out := stageResult(res, req)
-	out.ExitCode = res.ExitCode
+	out := stageResult(o.Res, req)
+	out.ExitCode = o.Res.ExitCode
 	return out
 }
 
-// stageResult is the stage result of a subprocess that ran, without its
-// exit code.
+// stageResult is the stage result of a subprocess that ran to its own exit,
+// without its exit code.
 func stageResult(res runner.ProcResult, req engine.Request) engine.StageResult {
-	// Stopped: the last step's cause decides the reason and stdout is not
-	// parsed (§5.7, §7.2). The engine words an interrupted stage's message.
-	if stopped, ok := runner.Stopped(res, req.Timeout); ok {
-		return stopped
-	}
 	if res.ExitCode == nil || *res.ExitCode != 0 {
 		return runner.Failure(engine.ReasonExitCode, runner.ExitMessage(res))
 	}
@@ -89,12 +80,7 @@ func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.S
 	if len(problems) > 0 {
 		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+strings.Join(problems, "; "))
 	}
-	out := engine.StageResult{Result: engine.Result{Status: env.Status, Message: env.Message, Output: env.Output}}
-	if env.Status == engine.StatusError {
-		r := engine.ReasonReported
-		out.Reason = &r
-	}
-	return out
+	return runner.EnvelopeResult(env)
 }
 
 func trimNewline(b []byte) string {
