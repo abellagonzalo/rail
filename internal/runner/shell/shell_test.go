@@ -3,6 +3,7 @@ package shell_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -133,53 +134,30 @@ func TestWritesStdoutAndStderrLogsForAttemptZero(t *testing.T) {
 	}
 }
 
-func TestTimeoutStopsTheStage(t *testing.T) {
-	logs := runnertest.NewFiles()
-	req := request("auto", logs)
+// Attempt (internal/runner) covers stopping and start failures; these check
+// that its end passes through as the stage result.
+
+func TestStoppedAttemptIsTheStageResult(t *testing.T) {
+	req := request("always", runnertest.NewFiles())
 	req.Timeout = 20 * time.Millisecond
 	res := shell.New(steps(hung())).Run(context.Background(), req)
-	if res.Status != engine.StatusError || reason(res) != engine.ReasonTimeout || res.Output != nil {
+	if res.Status != engine.StatusError || reason(res) != engine.ReasonTimeout || res.Output != nil ||
+		res.Message != "timed out after 20ms" || res.ExitCode != nil {
 		t.Fatalf("result = %+v reason %s", res, reason(res))
 	}
-	if res.ExitCode != nil {
-		t.Errorf("exit code = %v, want nil (killed)", *res.ExitCode)
-	}
-	if !strings.Contains(res.Message, "timed out after 20ms") {
-		t.Errorf("message = %q", res.Message)
-	}
-}
-
-func TestTimeoutReportsItsStopSteps(t *testing.T) {
-	req := request("auto", runnertest.NewFiles())
-	req.Timeout = 20 * time.Millisecond
-	res := shell.New(steps(hung())).Run(context.Background(), req)
 	want := []runner.Stop{{Step: runner.StepSIGTERM, Cause: runner.CauseTimeout}}
 	if outputJSON(t, res.Stops) != outputJSON(t, want) {
 		t.Errorf("stops = %+v", res.Stops)
 	}
 }
 
-func TestInterruptedStageIsAnErrorWithoutParsingStdout(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	res := shell.New(steps(hung())).Run(ctx, request("auto", runnertest.NewFiles()))
-	if res.Status != engine.StatusError || reason(res) != engine.ReasonInterrupted || res.Output != nil {
+func TestUnstartedAttemptIsTheStageResult(t *testing.T) {
+	res, logs := runWith(t, steps(runnertest.Scripted{Err: errors.New("no sh")}), "auto")
+	if reason(res) != engine.ReasonExitCode || res.Message != "cannot start: no sh" || res.ExitCode != nil {
 		t.Fatalf("result = %+v reason %s", res, reason(res))
 	}
-	if len(res.Stops) != 1 || res.Stops[0].Cause != runner.CauseInterrupt {
-		t.Errorf("stops = %+v", res.Stops)
-	}
-}
-
-func TestSecondInterruptForceKillsAFinishedTimeoutAsInterrupted(t *testing.T) {
-	// A timeout's grace cut short by a second interrupt: the last cause wins.
-	p := steps(runnertest.Scripted{Result: runner.ProcResult{Stops: []runner.Stop{
-		{Step: runner.StepSIGTERM, Cause: runner.CauseTimeout},
-		{Step: runner.StepSIGKILL, Cause: runner.CauseInterrupt},
-	}}})
-	res, _ := runWith(t, p, "auto")
-	if reason(res) != engine.ReasonInterrupted {
-		t.Errorf("reason = %s, want interrupted", reason(res))
+	if len(logs.Logs) != 0 {
+		t.Errorf("logs = %v", logs.Logs)
 	}
 }
 

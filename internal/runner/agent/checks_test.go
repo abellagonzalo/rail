@@ -74,16 +74,19 @@ func TestTimeoutBetweenAttemptsStartsNoFurtherAttempt(t *testing.T) {
 	}
 }
 
-func TestInterruptStopsTheRunningAttempt(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	p := steps(during(hung(), cancel))
-	res := agent.New(p).Run(ctx, request(claudeProfile(), runnertest.NewFiles()))
+func TestUnstartedAttemptEndsTheStage(t *testing.T) {
+	p := steps(exited(0, "not json", ""), runnertest.Scripted{Err: errors.New("no claude")})
+	logs := runnertest.NewFiles()
+	res := run(t, p, request(claudeProfile(), logs))
 
-	if reason(res) != engine.ReasonInterrupted || session(res) != "<nil>" || res.Output != nil {
+	if reason(res) != engine.ReasonExitCode || res.Message != "cannot start: no claude" || res.ExitCode != nil {
 		t.Fatalf("got %+v", res.Result)
 	}
-	if len(res.Stops) != 1 || res.Stops[0].Cause != runner.CauseInterrupt {
-		t.Errorf("stops = %+v", res.Stops)
+	if attempts(res) != "invalid_output/fresh exit_code/fresh" {
+		t.Errorf("attempts = %q", attempts(res))
+	}
+	if _, ok := logs.Logs["1.prompt"]; ok {
+		t.Errorf("logs = %v: an unstarted attempt has no prompt log", logs.Logs)
 	}
 }
 
