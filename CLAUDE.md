@@ -1,5 +1,10 @@
 # rail
 
+## Working an issue
+
+- If your change makes a spec section, a `GLOSSARY.md` entry, an ADR's consequences or a doc comment wrong, fix it in the same PR. Don't leave it for a follow-up issue.
+- Fix code-review findings on lines your PR adds or changes in the same PR. Only findings on code you didn't touch may be left out.
+
 ## Agent skills
 
 ### Issue tracker

@@ -9,7 +9,8 @@
 # issue and stops it for a human if it is not ready (open questions, stale,
 # already done, superseded, blocked, already in flight), then an implement
 # session resumed from it, then a PR from the same session, with GitHub auto-merge (squash) turned on; then the same session
-# proposes follow-up issues for what it left out, filed for triage. At the
+# picks at most one defect outside the PR's diff from the PR body's "Noticed,
+# not fixed" list, filed as a follow-up issue for triage. At the
 # end of every run, the local main branch is fast-forwarded to origin/main, and
 # one line naming each issue handled and its outcome is appended to
 # .rail/notifications.log. See scripts/rail/README.md.
@@ -136,7 +137,7 @@ stages:
         prompt: |
           /mattpocock-skills:implement issue #${{ stages.pick_issue.output.number }} of ${{ inputs.repo }}: ${{ stages.pick_issue.output.title }}
 
-          You have already read the issue, its comments and the docs in this session, and checked that it is ready. You may now edit and commit in this worktree. Follow CLAUDE.md and the docs it points to.
+          You have already read the issue, its comments and the docs in this session, and checked that it is ready. You may now edit and commit in this worktree. Follow CLAUDE.md and the docs it points to, in particular its "Working an issue" section: docs your change makes wrong and review findings on lines you touched are fixed in this PR, not left for later.
           No one is watching this session: do not stop to ask or agree on anything; choose the seams yourself, and use the needs-human reply below only for a decision only the maintainer can make that came up during the work.
           For the review step, use the `mattpocock-skills:code-review` skill against origin/main.
           Before committing, make sure `go vet ./...` and `go test ./...` pass and `gofmt -l .` prints nothing. Do not push and do not open a pull request.
@@ -159,7 +160,9 @@ stages:
           Open a pull request for branch rail/issue-${{ stages.pick_issue.output.number }}.
 
           1. Push it: `git push -u origin rail/issue-${{ stages.pick_issue.output.number }}`.
-          2. Create the pull request against main with the REST API (`gh pr` is not available): `gh api repos/${{ inputs.repo }}/pulls -f title=... -f head=rail/issue-${{ stages.pick_issue.output.number }} -f base=main -f body=...`. Write the body to a file first. It explains what changed and how it was tested, and ends with the line `Closes #${{ stages.pick_issue.output.number }}`.
+          2. Create the pull request against main with the REST API (`gh pr` is not available): `gh api repos/${{ inputs.repo }}/pulls -f title=... -f head=rail/issue-${{ stages.pick_issue.output.number }} -f base=main -f body=...`. Write the body to a file first. It explains what changed and how it was tested, then has these two sections, and ends with the line `Closes #${{ stages.pick_issue.output.number }}`:
+             - `## Decisions to check`: choices you made alone that the maintainer may want to revisit, one bullet each with the reason. Write "None." if there are none.
+             - `## Noticed, not fixed`: everything you noticed while working that is outside this PR and not fixed in it (review findings on code you did not touch, smells, missing tests, doubts), one bullet each with file and line. Write "None." if there is nothing.
 
           Reply "completed" with output set to {"pr_url": "<the pull request's html_url>"}.
         output_schema:
@@ -197,13 +200,13 @@ stages:
         timeout: 10m
         resume_session: "${{ stages.implement.session_id }}"
         prompt: |
-          The pull request is open. Before this session ends, list what you noticed while working issue #${{ stages.pick_issue.output.number }} but deliberately left out of the PR, so it can be filed as new issues for triage.
+          The pull request is open. From the "Noticed, not fixed" section of its body, pick at most one item to file as a new issue for triage. Choosing none is the expected result for most pull requests.
 
-          What counts: concrete findings that are out of the issue's scope and not fixed in the PR, such as code-review findings you did not fix, bugs or smells outside the issue's scope, missing tests or docs elsewhere, and doubts about decisions you made alone. Anything fixed in the PR does not count, and neither do vague "could be nicer" remarks. Finding nothing is a normal result: reply with an empty list.
+          An item qualifies only if it is a defect outside this PR's diff: code that behaves wrongly, or a doc, spec section, ADR or doc comment that contradicts what the code does. These never qualify: smells and refactor ideas, missing tests, and questions or decisions ("consider", "decide whether", "confirm how"). If several qualifying items share an area or a root cause, they may go together in the one issue; otherwise pick the most severe.
 
-          Before proposing an item, search the open issues of ${{ inputs.repo }} (read-only, e.g. `gh api 'search/issues?q=repo:${{ inputs.repo }}+is:issue+is:open+<keywords>'`) and leave out anything already tracked. Do not create, edit or comment on any issue yourself. Propose at most 3.
+          Before proposing it, search the open issues of ${{ inputs.repo }} (read-only, e.g. `gh api 'search/issues?q=repo:${{ inputs.repo }}+is:issue+is:open+<keywords>'`) and leave it out if one already tracks it. Do not create, edit or comment on any issue or pull request yourself.
 
-          Each item has a short title and a body that stands on its own for someone who has not seen this session: what you saw, where (file and line), and why it matters.
+          The issue has a short title and a body that stands on its own for someone who has not seen this session: what is wrong, where (file and line), and why it matters.
 
           Reply "completed" with output set to {"followups": [{"title": "...", "body": "..."}]}.
         output_schema:

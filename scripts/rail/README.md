@@ -18,13 +18,17 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    already done, superseded or duplicate, blocked by an open issue, or already
    in flight (an open PR or remote branch); an `implement` session, resumed from
    it, that commits there; an `open_pr` session, resumed from it, that pushes
-   and opens a PR (`Closes #<n>`); then a comment linking the PR, removal of the
+   and opens a PR (`Closes #<n>`) whose body lists the session's
+   `Decisions to check` and what it `Noticed, not fixed`; then a comment linking the PR, removal of the
    `ready-for-agent` label, and GitHub auto-merge (squash) on the PR. The
    worktree is always removed; the branch stays until the PR merges.
-   Then `find_followups`, resumed from the same session, proposes up to 3
-   follow-ups: concrete, unfixed findings outside the issue's scope that no
-   open issue tracks yet. `file-followups` files each as a new issue labelled
-   `needs-triage`, with a footer linking the source issue and the PR. If either
+   Then `find_followups`, resumed from the same session, picks at most one
+   item from `Noticed, not fixed` to file, and usually none: only a defect
+   outside the PR's diff (wrong behaviour, or docs contradicting the code)
+   that no open issue tracks yet; related defects may share the one issue.
+   `file-followups` files it as a new issue labelled `needs-triage`, with a
+   footer linking the source issue and the PR, and adds a line naming the new
+   issue to the PR body. If either
    stage fails or the agent asks for a human, the failure is posted on the
    source issue as `rail couldn't file follow-ups: <message>`, with no relabel;
    the PR is untouched.
