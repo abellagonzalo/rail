@@ -1,0 +1,17 @@
+version: 1
+name: demo
+stages:
+  - id: l1
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: x
+        type: deterministic
+        run: echo
+  - id: l2
+    type: loop
+    max_iterations: 2
+    stages:
+      - id: y
+        type: deterministic
+        run: echo ${{ stages.nope.output }}

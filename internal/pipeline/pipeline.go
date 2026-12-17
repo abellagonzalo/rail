@@ -176,6 +176,42 @@ func (p Placement) InPipelineHook() bool {
 	return p >= PlacePipelineOnError && p <= PlacePipelineFinally
 }
 
+// StageList is one stage list of a pipeline and where it sits.
+type StageList struct {
+	Placement Placement
+	Stages    []Stage
+}
+
+// StageLists is every stage list of p with its placement: the top-level
+// list; the first top-level loop's body and its on_needs_human, on_error and
+// finally hooks; then the pipeline's on_error, on_needs_human and finally
+// hooks. Absent hooks are left out. Each group of hooks is in the order the
+// decoder reads it, so the first list a duplicate stage id sits in is the one
+// that is not reported as a duplicate. Only the first top-level loop counts: a
+// misplaced loop is a loop-placement error when decoding, and its lists are
+// left out.
+func (p *Pipeline) StageLists() []StageList {
+	out := []StageList{{PlaceTop, p.Stages}}
+	hook := func(h *Hook, w Placement) {
+		if h != nil {
+			out = append(out, StageList{w, h.Stages})
+		}
+	}
+	for _, s := range p.Stages {
+		if s.Type == TypeLoop {
+			out = append(out, StageList{PlaceLoopBody, s.Stages})
+			hook(s.OnNeedsHuman, PlaceLoopOnNeedsHuman)
+			hook(s.OnError, PlaceLoopOnError)
+			hook(s.Finally, PlaceLoopFinally)
+			break
+		}
+	}
+	hook(p.OnError, PlacePipelineOnError)
+	hook(p.OnNeedsHuman, PlacePipelineOnNeedsHuman)
+	hook(p.Finally, PlacePipelineFinally)
+	return out
+}
+
 // Stage is one stage of a stage list.
 type Stage struct {
 	Pos  Pos

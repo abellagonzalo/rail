@@ -77,52 +77,22 @@ func (c *checker) check() {
 		c.profile(c.p.Agents[name])
 	}
 
-	lists := c.lists()
+	lists := c.p.StageLists()
 	for _, l := range lists {
-		for i, s := range l.stages {
+		for i, s := range l.Stages {
 			if _, dup := c.places[s.ID]; !dup && s.ID != "" {
-				c.places[s.ID] = place{l.where, i}
+				c.places[s.ID] = place{l.Placement, i}
 			}
-			if l.where == pipeline.PlaceTop && s.Type == pipeline.TypeLoop && c.loop < 0 {
+			if l.Placement == pipeline.PlaceTop && s.Type == pipeline.TypeLoop && c.loop < 0 {
 				c.loop = i
 			}
 		}
 	}
 	for _, l := range lists {
-		for i := range l.stages {
-			c.stage(&l.stages[i], place{l.where, i})
+		for i := range l.Stages {
+			c.stage(&l.Stages[i], place{l.Placement, i})
 		}
 	}
-}
-
-type stageList struct {
-	where  pipeline.Placement
-	stages []pipeline.Stage
-}
-
-// lists is every stage list of the pipeline with where it sits. Only the
-// first top-level loop gives the loop places; a stray loop is already a
-// loop-placement error and its lists are checked as top-level ones.
-func (c *checker) lists() []stageList {
-	out := []stageList{{pipeline.PlaceTop, c.p.Stages}}
-	hook := func(h *pipeline.Hook, w pipeline.Placement) {
-		if h != nil {
-			out = append(out, stageList{w, h.Stages})
-		}
-	}
-	for _, s := range c.p.Stages {
-		if s.Type == pipeline.TypeLoop {
-			out = append(out, stageList{pipeline.PlaceLoopBody, s.Stages})
-			hook(s.OnError, pipeline.PlaceLoopOnError)
-			hook(s.OnNeedsHuman, pipeline.PlaceLoopOnNeedsHuman)
-			hook(s.Finally, pipeline.PlaceLoopFinally)
-			break
-		}
-	}
-	hook(c.p.OnError, pipeline.PlacePipelineOnError)
-	hook(c.p.OnNeedsHuman, pipeline.PlacePipelineOnNeedsHuman)
-	hook(c.p.Finally, pipeline.PlacePipelineFinally)
-	return out
 }
 
 // profile compiles a profile's selectors and fatal patterns (§9.2). A field
