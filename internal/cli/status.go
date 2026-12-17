@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 	"github.com/abellagonzalo/rail/internal/store"
 )
 
@@ -80,7 +81,7 @@ func statusCommand(args []string, stdio Stdio) int {
 
 	wd, err := os.Getwd()
 	if err != nil {
-		return fail(engine.ExitCode(engine.RunFailed), "%v", err)
+		return fail(engine.ExitCode(records.RunFailed), "%v", err)
 	}
 	file := store.StateFile(abs(wd, sa.stateDir), sa.runID)
 	raw, err := os.ReadFile(file)
@@ -94,7 +95,7 @@ func statusCommand(args []string, stdio Stdio) int {
 		_, _ = stdio.Out.Write(raw)
 		return 0
 	}
-	var st engine.State
+	var st records.State
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return fail(exitUsage, "cannot parse %s: %v", file, err)
 	}
@@ -112,12 +113,12 @@ func processAlive(pid int) bool {
 }
 
 // writeStatus prints the human summary of §2.4.
-func writeStatus(w io.Writer, st engine.State) {
+func writeStatus(w io.Writer, st records.State) {
 	fmt.Fprintf(w, "run %s %s\n", st.RunID, st.Pipeline.Name)
 	switch {
-	case st.Status == engine.RunRunning && processAlive(st.PID):
+	case st.Status == records.RunRunning && processAlive(st.PID):
 		fmt.Fprintln(w, "status running")
-	case st.Status == engine.RunRunning:
+	case st.Status == records.RunRunning:
 		fmt.Fprintln(w, "status running (process gone)")
 	case st.ExitCode != nil:
 		fmt.Fprintf(w, "status %s (exit %d)\n", st.Status, *st.ExitCode)
@@ -125,7 +126,7 @@ func writeStatus(w io.Writer, st engine.State) {
 		fmt.Fprintf(w, "status %s\n", st.Status)
 	}
 	fmt.Fprintf(w, "started %s\n", st.StartedAt)
-	if st.Status != engine.RunRunning && st.FinishedAt != nil {
+	if st.Status != records.RunRunning && st.FinishedAt != nil {
 		if ms, ok := elapsedMS(st.StartedAt, *st.FinishedAt); ok {
 			fmt.Fprintf(w, "duration %dms\n", ms)
 		}
@@ -148,7 +149,7 @@ func writeStatus(w io.Writer, st engine.State) {
 
 // stageLine is `stage <id>[ [<hook>]] <status>[ exit=<exit>][ (<reason>)]`,
 // so the reason is always last; a stage with no result yet is `running`.
-func stageLine(s engine.StageRecord) string {
+func stageLine(s records.StageRecord) string {
 	line := "stage " + s.ID
 	if s.Hook != nil {
 		line += " [" + *s.Hook + "]"

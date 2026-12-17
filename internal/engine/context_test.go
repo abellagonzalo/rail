@@ -9,6 +9,7 @@ import (
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 func runWith(t *testing.T, p *pipeline.Pipeline, inputs map[string]any, results map[string]engine.StageResult) (engine.Outcome, harness) {
@@ -46,7 +47,7 @@ func withIf(s pipeline.Stage, cond string) pipeline.Stage {
 // finalResult is a stage's result and exit code in the last saved state.
 func finalResult(t *testing.T, h harness, id string) string {
 	t.Helper()
-	var st engine.State
+	var st records.State
 	if err := json.Unmarshal([]byte(h.store.states[len(h.store.states)-1]), &st); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestPredicateErrorFailsStage(t *testing.T) {
 	for _, cond := range []string{`stages.nope.status == "x"`, `inputs.repo`} {
 		out, h := runWith(t, demo(withIf(shellStage("a", "true"), cond), shellStage("b", "true")),
 			map[string]any{"repo": "org/app"}, nil)
-		if out.Status != engine.RunFailed || out.ExitCode != 1 {
+		if out.Status != records.RunFailed || out.ExitCode != 1 {
 			t.Fatalf("%s: outcome = %+v", cond, out)
 		}
 		if len(h.runner.requests) != 0 {
@@ -161,7 +162,7 @@ func TestStageResultsAreVisibleToLaterStages(t *testing.T) {
 		shellStage("a", "true"),
 		withIf(shellStage("b", "true"), `stages.a.status == "completed" && stages.a.reason == nil && stages.a.session_id == nil && stages.a.message == "hi"`),
 	), nil, map[string]engine.StageResult{
-		"a": {Result: engine.Result{Status: engine.StatusCompleted, Message: "hi"}},
+		"a": {Result: records.Result{Status: engine.StatusCompleted, Message: "hi"}},
 		"b": completed(nil),
 	})
 	if len(h.runner.requests) != 2 {

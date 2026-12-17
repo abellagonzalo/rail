@@ -8,6 +8,7 @@ import (
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
+	"github.com/abellagonzalo/rail/internal/records"
 	"github.com/abellagonzalo/rail/internal/runner"
 )
 
@@ -46,7 +47,7 @@ func stageResult(res runner.ProcResult, req engine.Request) engine.StageResult {
 		return envelopeResult(res, req.OutputSchema)
 	}
 
-	out := engine.StageResult{Result: engine.Result{Status: engine.StatusCompleted}}
+	out := engine.StageResult{Result: records.Result{Status: engine.StatusCompleted}}
 	switch req.ParseJSON {
 	case pipeline.ParseJSONNever:
 		out.Output = trimNewline(res.Stdout)

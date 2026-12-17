@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/records"
 )
 
 // Outcome is how one attempt went.
@@ -47,7 +48,7 @@ func Attempt(ctx context.Context, p Process, cmd Command, files engine.StageFile
 // EnvelopeResult is the stage result of a valid envelope: its status,
 // message and output, with reason reported when the status is error.
 func EnvelopeResult(env Envelope) engine.StageResult {
-	out := engine.StageResult{Result: engine.Result{Status: env.Status, Message: env.Message, Output: env.Output}}
+	out := engine.StageResult{Result: records.Result{Status: env.Status, Message: env.Message, Output: env.Output}}
 	if env.Status == engine.StatusError {
 		r := engine.ReasonReported
 		out.Reason = &r

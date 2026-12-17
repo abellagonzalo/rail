@@ -1,4 +1,6 @@
-package engine
+// Package records holds the shape of a run's records: the run state
+// written to state.json (§8.3) and the events of events.jsonl (§8.4).
+package records
 
 import (
 	"bytes"
@@ -21,10 +23,6 @@ const (
 // FormatTime renders a timestamp as §8.5 requires: RFC3339 UTC, milliseconds, Z.
 func FormatTime(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z")
-}
-
-func durationMS(from, to time.Time) int64 {
-	return to.Sub(from).Milliseconds()
 }
 
 // State is the run state written to state.json (§8.3).
