@@ -4,10 +4,12 @@
 package pipeline
 
 import (
+	"regexp"
 	"time"
 	"unicode/utf8"
 
 	"github.com/abellagonzalo/rail/internal/expr"
+	"github.com/abellagonzalo/rail/internal/selector"
 )
 
 // Pos is a 1-based line and column in the pipeline file.
@@ -117,13 +119,35 @@ type AgentProfile struct {
 	ErrorMessagePath string
 	// ExhaustedPatterns and FatalPatterns are Go RE2 regexes, each with its
 	// location. Exhausted patterns are checked first (§6.3).
-	ExhaustedPatterns []Field
-	FatalPatterns     []Field
+	ExhaustedPatterns []Pattern
+	FatalPatterns     []Pattern
 	MaxRepairRetries  int
 
 	// Fields locates extract_path, session_id_path, error_if and
 	// error_message_path.
 	Fields map[string]Field
+
+	// Selectors are the profile's selectors, compiled by validate.
+	// Decoding leaves them nil.
+	Selectors Selectors
+}
+
+// Selectors holds an agent profile's compiled selectors. One is nil
+// exactly when the profile does not set it. validate.Validate fills them
+// in; the agent runner runs them and never compiles from the source
+// strings.
+type Selectors struct {
+	ExtractPath      *selector.Selector
+	SessionIDPath    *selector.Selector
+	ErrorIf          *selector.Selector
+	ErrorMessagePath *selector.Selector
+}
+
+// Pattern is one exhausted or fatal pattern: its source and location, and
+// the regex validate.Validate compiled from it (nil after decoding).
+type Pattern struct {
+	Field
+	Regexp *regexp.Regexp
 }
 
 // prompt_via modes.

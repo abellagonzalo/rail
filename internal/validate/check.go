@@ -96,35 +96,47 @@ func (c *checker) check() {
 }
 
 // profile compiles a profile's selectors and its exhausted and fatal
-// patterns (§9.2). A field already in error (template-not-allowed,
-// wrong-type) is not compiled.
+// patterns (§9.2) and keeps what compiles on the profile. A field already
+// in error (template-not-allowed, wrong-type) is not compiled.
 func (c *checker) profile(p *pipeline.AgentProfile) {
 	if p == nil {
 		return
 	}
-	for _, sel := range []struct{ key, src string }{
-		{"extract_path", p.ExtractPath}, {"session_id_path", p.SessionIDPath},
-		{"error_if", p.ErrorIf}, {"error_message_path", p.ErrorMessagePath},
+	for _, sel := range []struct {
+		key, src string
+		dst      **selector.Selector
+	}{
+		{"extract_path", p.ExtractPath, &p.Selectors.ExtractPath},
+		{"session_id_path", p.SessionIDPath, &p.Selectors.SessionIDPath},
+		{"error_if", p.ErrorIf, &p.Selectors.ErrorIf},
+		{"error_message_path", p.ErrorMessagePath, &p.Selectors.ErrorMessagePath},
 	} {
 		f, ok := p.Fields[sel.key]
 		if !ok || c.errs.InError(f) {
 			continue
 		}
-		if _, err := selector.Compile(sel.src); err != nil {
+		s, err := selector.Compile(sel.src)
+		if err != nil {
 			c.failField(f, f.At(0), "selector-syntax", "%s does not compile: %v", sel.key, err)
+			continue
 		}
+		*sel.dst = s
 	}
 	for _, list := range []struct {
-		kind   string
-		fields []pipeline.Field
+		kind     string
+		patterns []pipeline.Pattern
 	}{{"exhausted pattern", p.ExhaustedPatterns}, {"fatal pattern", p.FatalPatterns}} {
-		for _, f := range list.fields {
-			if c.errs.InError(f) {
+		for i := range list.patterns {
+			pt := &list.patterns[i]
+			if c.errs.InError(pt.Field) {
 				continue
 			}
-			if _, err := regexp.Compile(f.Value); err != nil {
-				c.failField(f, f.At(0), "regex-syntax", "%s does not compile: %v", list.kind, err)
+			re, err := regexp.Compile(pt.Value)
+			if err != nil {
+				c.failField(pt.Field, pt.At(0), "regex-syntax", "%s does not compile: %v", list.kind, err)
+				continue
 			}
+			pt.Regexp = re
 		}
 	}
 }
