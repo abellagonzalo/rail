@@ -51,14 +51,24 @@ func (es Errors) Sort() {
 // Unless the file is not YAML, the pipeline is returned even with errors,
 // holding what could be decoded, so that validation can go on.
 func Decode(src []byte) (*Pipeline, Errors) {
+	var errs ErrorSet
+	p := DecodeInto(src, &errs)
+	return p, errs.Errors()
+}
+
+// DecodeInto is Decode adding its errors to errs, so that validation can
+// go on adding to the same set (spec §9.5). It returns nil only when the
+// file is not YAML.
+func DecodeInto(src []byte, errs *ErrorSet) *Pipeline {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(src, &doc); err != nil {
-		return nil, Errors{syntaxError(err)}
+		errs.AddUnkeyed(syntaxError(err))
+		return nil
 	}
 	d := &decoder{
+		errs:      errs,
 		lines:     strings.Split(string(src), "\n"),
 		templated: map[*yaml.Node]bool{},
-		skip:      map[*yaml.Node]bool{},
 	}
 	p := &Pipeline{}
 	if len(doc.Content) == 0 {
@@ -67,11 +77,7 @@ func Decode(src []byte) (*Pipeline, Errors) {
 		d.pipeline(doc.Content[0], p)
 		d.templates(doc.Content[0], "")
 	}
-	if len(d.errs) > 0 {
-		d.errs.Sort()
-		return p, d.errs
-	}
-	return p, nil
+	return p
 }
 
 var syntaxLine = regexp.MustCompile(`^yaml: line (\d+): `)
@@ -87,7 +93,7 @@ func syntaxError(err error) Error {
 }
 
 type decoder struct {
-	errs  Errors
+	errs  *ErrorSet
 	ids   map[string]bool
 	loops int // loops seen so far
 
@@ -96,14 +102,29 @@ type decoder struct {
 
 	lines     []string            // the source, for Field columns
 	templated map[*yaml.Node]bool // scalars of templated fields (§4.6)
-	skip      map[*yaml.Node]bool // values already in error: not searched for ${{
 }
 
 func pos(n *yaml.Node) Pos { return Pos{n.Line, n.Column} }
 
+// fail reports an error about the field at p, path.
 func (d *decoder) fail(p Pos, code, path, format string, args ...any) {
-	d.errs = append(d.errs, Error{Pos: p, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+	d.failField(Field{Pos: p, Path: path}, p, code, format, args...)
 }
+
+// failField reports, at p, an error about the field f. An error about a
+// mapping entry (unknown-field, a disallowed output_schema) is about the
+// field of its key: the entry's value is then not searched for ${{.
+func (d *decoder) failField(f Field, p Pos, code, format string, args ...any) {
+	d.errs.Add(f, Error{Pos: p, Code: code, Path: f.Path, Message: fmt.Sprintf(format, args...)})
+}
+
+// failUnkeyed reports an error that is not about one field.
+func (d *decoder) failUnkeyed(p Pos, code, path, format string, args ...any) {
+	d.errs.AddUnkeyed(Error{Pos: p, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+// entry is the field of a mapping entry's key k.
+func entry(k *yaml.Node, path string) Field { return Field{Pos: pos(k), Path: path} }
 
 // fields checks n is a mapping with only the allowed keys and returns the
 // value node of each key present.
@@ -117,7 +138,6 @@ func (d *decoder) fields(n *yaml.Node, path, what string, allowed ...string) (ma
 		k, v := n.Content[i], n.Content[i+1]
 		if !slices.Contains(allowed, k.Value) {
 			d.fail(pos(k), "unknown-field", join(path, k.Value), "unknown field %q", k.Value)
-			d.skip[v] = true
 			continue
 		}
 		out[k.Value] = v
@@ -128,7 +148,7 @@ func (d *decoder) fields(n *yaml.Node, path, what string, allowed ...string) (ma
 func (d *decoder) required(m map[string]*yaml.Node, parent *yaml.Node, path, key string) (*yaml.Node, bool) {
 	v, ok := m[key]
 	if !ok || v.Tag == "!!null" || (v.Kind == yaml.ScalarNode && v.Value == "") {
-		d.fail(pos(parent), "missing-field", join(path, key), "%s is required", key)
+		d.failUnkeyed(pos(parent), "missing-field", join(path, key), "%s is required", key)
 		return nil, false
 	}
 	return v, true
@@ -230,7 +250,7 @@ func (d *decoder) stages(n *yaml.Node, path string, w Placement) []Stage {
 		return nil
 	}
 	if len(n.Content) == 0 {
-		d.fail(pos(n), "missing-field", path, "stages must not be empty")
+		d.failUnkeyed(pos(n), "missing-field", path, "stages must not be empty")
 	}
 	return d.stageList(n, path, w)
 }
@@ -332,10 +352,8 @@ func (d *decoder) stage(n *yaml.Node, path string, w Placement) (Stage, bool) {
 	if v, ok := m["if"]; ok {
 		// A YAML boolean is the expression of the same text (§4.5).
 		if v.Kind != yaml.ScalarNode || (v.Tag != "!!str" && v.Tag != "!!bool") {
+			// The field is in error: validate does not compile it.
 			d.fail(pos(v), "wrong-type", join(path, "if"), "if must be a string or boolean")
-			// There is no expression: drop its location so validate
-			// does not also compile the empty s.If as expr-syntax.
-			delete(s.Fields, "if")
 		} else {
 			s.If = v.Value
 		}
@@ -374,10 +392,10 @@ func (d *decoder) deterministic(n *yaml.Node, m map[string]*yaml.Node, path stri
 		}
 	}
 	if _, ok := m["parse_json"]; ok && s.Envelope {
-		d.fail(pos(n), "envelope-parse-json", path, "envelope: true cannot be combined with parse_json")
+		d.failUnkeyed(pos(n), "envelope-parse-json", path, "envelope: true cannot be combined with parse_json")
 	}
 	if v, ok := m["output_schema"]; ok {
-		s.OutputSchema = d.outputSchema(v, join(path, "output_schema"), s.Envelope)
+		s.OutputSchema = d.outputSchema(keyNode(n, "output_schema"), v, join(path, "output_schema"), s.Envelope)
 	}
 }
 
@@ -395,7 +413,7 @@ func (d *decoder) agentStage(n *yaml.Node, m map[string]*yaml.Node, path string,
 			}
 		}
 	} else if s.Agent == "" {
-		d.fail(pos(n), "unknown-agent", join(path, "agent"), "an agent stage needs agent or default_agent")
+		d.failUnkeyed(pos(n), "unknown-agent", join(path, "agent"), "an agent stage needs agent or default_agent")
 	}
 	if v, ok := m["resume_session"]; ok {
 		if rs, ok := d.str(v, join(path, "resume_session"), "resume_session"); ok {
@@ -406,7 +424,7 @@ func (d *decoder) agentStage(n *yaml.Node, m map[string]*yaml.Node, path string,
 		}
 	}
 	if v, ok := m["output_schema"]; ok {
-		s.OutputSchema = d.outputSchema(v, join(path, "output_schema"), true)
+		s.OutputSchema = d.outputSchema(keyNode(n, "output_schema"), v, join(path, "output_schema"), true)
 	}
 }
 
@@ -430,16 +448,18 @@ func (d *decoder) decodeProcessFields(m map[string]*yaml.Node, path string, s *S
 	}
 }
 
-// outputSchema decodes an output_schema. Whether it is valid Draft 2020-12
-// is left to validation.
-func (d *decoder) outputSchema(v *yaml.Node, path string, allowed bool) map[string]any {
+// outputSchema decodes an output_schema, the value v of the key k. Whether
+// it is valid Draft 2020-12 is left to validation.
+func (d *decoder) outputSchema(k, v *yaml.Node, path string, allowed bool) map[string]any {
 	if !allowed {
-		d.fail(pos(v), "invalid-output-schema", path, "output_schema is only allowed with envelope: true")
-		d.skip[v] = true // its ${{ would only follow from this error
+		// An error about the entry: its value is not searched for ${{.
+		d.failField(entry(k, path), pos(v), "invalid-output-schema", "output_schema is only allowed with envelope: true")
 		return nil
 	}
-	if hasTemplate(v) {
-		return nil // a template-not-allowed error; its value checks would follow from it
+	// Its ${{ are reported first: its value checks would only see them.
+	d.templates(v, path)
+	if d.errs.InErrorWithin(Field{Pos: pos(v), Path: path}) {
+		return nil
 	}
 	var raw any
 	if err := v.Decode(&raw); err != nil {
@@ -484,9 +504,9 @@ func (d *decoder) control(n *yaml.Node, m map[string]*yaml.Node, path string, w 
 func (d *decoder) loop(n *yaml.Node, m map[string]*yaml.Node, path string, w Placement, s *Stage) {
 	switch {
 	case w != PlaceTop:
-		d.fail(pos(n), "loop-placement", path, "a loop is only allowed at the top level")
+		d.failUnkeyed(pos(n), "loop-placement", path, "a loop is only allowed at the top level")
 	case d.loops > 0:
-		d.fail(pos(n), "loop-placement", path, "only one loop is allowed per pipeline")
+		d.failUnkeyed(pos(n), "loop-placement", path, "only one loop is allowed per pipeline")
 	}
 	d.loops++
 	if v, ok := d.required(m, n, path, "max_iterations"); ok {
@@ -687,7 +707,7 @@ var placeholderRe = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 func (d *decoder) command(n *yaml.Node, path, key, promptVia string) []string {
 	args := d.strings(n, path, key)
 	if n.Kind == yaml.SequenceNode && len(n.Content) == 0 {
-		d.fail(pos(n), "missing-field", path, "%s must not be empty", key)
+		d.failUnkeyed(pos(n), "missing-field", path, "%s must not be empty", key)
 	}
 	allowed := []string{"prompt", "schema", "schema_file"}
 	if key == "resume_cmd" {
@@ -695,11 +715,18 @@ func (d *decoder) command(n *yaml.Node, path, key, promptVia string) []string {
 	}
 	hasPrompt := false
 	for i, a := range args {
+		item, ipath := n.Content[i], fmt.Sprintf("%s[%d]", path, i)
+		// Its ${{ is reported first: a placeholder check would only see
+		// the raw template. An argument may hold several unknown
+		// placeholders, each its own error, so they are unkeyed.
+		d.templates(item, ipath)
+		inError := d.errs.InError(Field{Pos: pos(item), Path: ipath})
 		for _, sm := range placeholderRe.FindAllStringSubmatch(a, -1) {
 			switch {
 			case !slices.Contains(allowed, sm[1]):
-				d.fail(pos(n.Content[i]), "unknown-placeholder", fmt.Sprintf("%s[%d]", path, i),
-					"placeholder %s is not allowed in %s", sm[0], key)
+				if !inError {
+					d.failUnkeyed(pos(item), "unknown-placeholder", ipath, "placeholder %s is not allowed in %s", sm[0], key)
+				}
 			case sm[1] == "prompt":
 				hasPrompt = true
 			}
@@ -824,25 +851,29 @@ func (d *decoder) field(n *yaml.Node, path string) Field {
 	return f
 }
 
-// hasTemplate reports whether a scalar in n holds `${{`.
-func hasTemplate(n *yaml.Node) bool {
-	if n.Kind == yaml.ScalarNode {
-		return strings.Contains(n.Value, "${{")
+// keyNode is the key node of key in the mapping n, or nil.
+func keyNode(n *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i]
+		}
 	}
-	return slices.ContainsFunc(n.Content, hasTemplate)
+	return nil
 }
 
-// templates reports `${{` in every scalar that is not a templated field
-// (§4.6). Values of unknown fields and disallowed output_schemas are
-// already errors and are skipped.
+// templates reports `${{` in every scalar of n that is not a templated
+// field (§4.6). The value of an entry in error (an unknown field, a
+// disallowed output_schema) is not searched: the entry should not be
+// there at all. A template-not-allowed replaces any other error on its
+// field, which only saw the raw ${{ (see ErrorSet).
 func (d *decoder) templates(n *yaml.Node, path string) {
-	if d.skip[n] {
-		return
-	}
 	switch n.Kind {
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			d.templates(n.Content[i+1], join(path, n.Content[i].Value))
+			k, p := n.Content[i], join(path, n.Content[i].Value)
+			if !d.errs.InError(entry(k, p)) {
+				d.templates(n.Content[i+1], p)
+			}
 		}
 	case yaml.SequenceNode:
 		for i, c := range n.Content {
@@ -850,10 +881,7 @@ func (d *decoder) templates(n *yaml.Node, path string) {
 		}
 	case yaml.ScalarNode:
 		if !d.templated[n] && strings.Contains(n.Value, "${{") {
-			// The ${{ is the root cause: a value check of this node
-			// (invalid-duration, …) only saw the raw template.
-			d.errs = slices.DeleteFunc(d.errs, func(e Error) bool { return e.Pos == pos(n) && e.Path == path })
-			d.fail(pos(n), "template-not-allowed", path, "${{ }} is not allowed in %s", path)
+			d.fail(pos(n), codeTemplateNotAllowed, path, "${{ }} is not allowed in %s", path)
 		}
 	}
 }

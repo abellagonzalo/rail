@@ -11,15 +11,16 @@ import (
 // Validate decodes src and checks it. It returns every error found, sorted
 // by position then code, and the pipeline when there are none.
 func Validate(src []byte) (*pipeline.Pipeline, pipeline.Errors) {
-	p, errs := pipeline.Decode(src)
+	// One error set, so that one mistake gives one error (§9.5).
+	var set pipeline.ErrorSet
+	p := pipeline.DecodeInto(src, &set)
 	if p != nil {
-		c := &checker{p: p}
+		c := &checker{p: p, errs: &set}
 		c.check()
-		errs = append(errs, c.errs...)
 	}
+	errs := set.Errors()
 	if len(errs) == 0 {
 		return p, nil
 	}
-	errs.Sort()
 	return nil, errs
 }

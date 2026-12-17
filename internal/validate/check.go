@@ -51,14 +51,21 @@ var (
 
 type checker struct {
 	p      *pipeline.Pipeline
-	errs   pipeline.Errors
-	places map[string]place // stage id → where it sits; the first wins
-	loop   int              // the loop's index at the top level, or -1
+	errs   *pipeline.ErrorSet // decoding's errors, added to
+	places map[string]place   // stage id → where it sits; the first wins
+	loop   int                // the loop's index at the top level, or -1
 	inputs map[string]bool
 }
 
-func (c *checker) fail(p pipeline.Pos, code, path, format string, args ...any) {
-	c.errs = append(c.errs, pipeline.Error{Pos: p, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+// failUnkeyed reports an error that is not about one field: there may be several
+// in one field, one per expression or reference.
+func (c *checker) failUnkeyed(p pipeline.Pos, code, path, format string, args ...any) {
+	c.errs.AddUnkeyed(pipeline.Error{Pos: p, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+// failField reports, at p, an error about the whole field f.
+func (c *checker) failField(f pipeline.Field, p pipeline.Pos, code, format string, args ...any) {
+	c.errs.Add(f, pipeline.Error{Pos: p, Code: code, Path: f.Path, Message: fmt.Sprintf(format, args...)})
 }
 
 func (c *checker) check() {
@@ -125,7 +132,8 @@ func (c *checker) lists() []stageList {
 	return out
 }
 
-// profile compiles a profile's selectors and fatal patterns (§9.2).
+// profile compiles a profile's selectors and fatal patterns (§9.2). A field
+// already in error (template-not-allowed, wrong-type) is not compiled.
 func (c *checker) profile(p *pipeline.AgentProfile) {
 	if p == nil {
 		return
@@ -135,20 +143,19 @@ func (c *checker) profile(p *pipeline.AgentProfile) {
 		{"error_if", p.ErrorIf}, {"error_message_path", p.ErrorMessagePath},
 	} {
 		f, ok := p.Fields[sel.key]
-		// A ${{ is already a template-not-allowed error.
-		if !ok || strings.Contains(sel.src, "${{") {
+		if !ok || c.errs.InError(f) {
 			continue
 		}
 		if _, err := selector.Compile(sel.src); err != nil {
-			c.fail(f.At(0), "selector-syntax", f.Path, "%s does not compile: %v", sel.key, err)
+			c.failField(f, f.At(0), "selector-syntax", "%s does not compile: %v", sel.key, err)
 		}
 	}
 	for _, f := range p.FatalPatterns {
-		if strings.Contains(f.Value, "${{") {
+		if c.errs.InError(f) {
 			continue
 		}
 		if _, err := regexp.Compile(f.Value); err != nil {
-			c.fail(f.At(0), "regex-syntax", f.Path, "fatal pattern does not compile: %v", err)
+			c.failField(f, f.At(0), "regex-syntax", "fatal pattern does not compile: %v", err)
 		}
 	}
 }
@@ -170,22 +177,27 @@ func templatedFields(s *pipeline.Stage) []pipeline.Field {
 func (c *checker) stage(s *pipeline.Stage, at place) {
 	if f, ok := s.Fields["output_schema"]; ok && s.OutputSchema != nil {
 		if err := checkSchema(s.OutputSchema); err != nil {
-			c.fail(f.Pos, "invalid-output-schema", f.Path, "output_schema is not valid JSON Schema (Draft 2020-12): %v", err)
+			c.failField(f, f.Pos, "invalid-output-schema", "output_schema is not valid JSON Schema (Draft 2020-12): %v", err)
 		}
 	}
 
-	// Guard form (a): the stage's own `if` guards all of its templates.
+	// Guard form (a): the stage's own `if` guards all of its templates. An
+	// `if` already in error (wrong-type, template-not-allowed) is not
+	// compiled.
 	var ifGuards []string
-	if f, ok := s.Fields["if"]; ok && !strings.Contains(s.If, "${{") {
+	if f, ok := s.Fields["if"]; ok && !c.errs.InError(f) {
 		if a := c.compile(s.If, f, 0, "if"); a != nil {
 			ifGuards = a.TopGuards
 			c.refs(a, f, 0, s.If, at, nil)
 		}
 	}
 	for _, f := range templatedFields(s) {
+		if c.errs.InError(f) {
+			continue
+		}
 		tmpls, err := expr.Templates(f.Value)
 		if err != nil {
-			c.fail(f.At(0), "expr-syntax", f.Path, "%v", err)
+			c.failUnkeyed(f.At(0), "expr-syntax", f.Path, "%v", err)
 			continue
 		}
 		for _, t := range tmpls {
@@ -204,11 +216,11 @@ func (c *checker) compile(src string, f pipeline.Field, off int, what string) *e
 		var se *expr.SourceError
 		if errors.As(err, &se) {
 			if p, ok := f.Exact(off + runeOffset(src, se.Offset)); ok {
-				c.fail(p, "expr-syntax", f.Path, "%s does not compile: %s", what, se.Msg)
+				c.failUnkeyed(p, "expr-syntax", f.Path, "%s does not compile: %s", what, se.Msg)
 				return nil
 			}
 		}
-		c.fail(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
+		c.failUnkeyed(f.At(off), "expr-syntax", f.Path, "%s does not compile: %v", what, err)
 		return nil
 	}
 	return a
@@ -227,14 +239,14 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 	posOf := func(col int) pipeline.Pos { return f.At(off + runeOffset(src, col-1)) }
 	for _, t := range a.Tests {
 		if !t.Literal {
-			c.fail(posOf(t.Column), "invalid-guard", f.Path, "the left side of in stages must be a string literal naming a stage")
+			c.failUnkeyed(posOf(t.Column), "invalid-guard", f.Path, "the left side of in stages must be a string literal naming a stage")
 		} else if _, ok := c.places[t.Stage]; !ok {
-			c.fail(posOf(t.Column), "invalid-guard", f.Path, "%q in stages names no stage", t.Stage)
+			c.failUnkeyed(posOf(t.Column), "invalid-guard", f.Path, "%q in stages names no stage", t.Stage)
 		}
 	}
 	for _, r := range a.Refs {
 		p := posOf(r.Column)
-		fail := func(code, format string, args ...any) { c.fail(p, code, f.Path, format, args...) }
+		fail := func(code, format string, args ...any) { c.failUnkeyed(p, code, f.Path, format, args...) }
 		keyOK := func(root string, allowed []string) {
 			switch {
 			case len(r.Keys) > 0 && !slices.Contains(allowed, r.Keys[0]):
