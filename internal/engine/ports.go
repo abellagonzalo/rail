@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/records"
 )
@@ -66,6 +68,9 @@ type Request struct {
 	// schema with OutputSchema (when set) replacing `output`.
 	Envelope     bool
 	OutputSchema map[string]any
+	// CompiledOutputSchema is OutputSchema compiled by validate; nil when
+	// OutputSchema is.
+	CompiledOutputSchema *jsonschema.Schema
 
 	// Agent is set for agent stages only (§6), nil for every other stage.
 	// Env already layers the profile's env.

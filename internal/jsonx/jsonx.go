@@ -1,5 +1,5 @@
-// Package jsonx holds the JSON parsing shared by the stage runners and the
-// CLI.
+// Package jsonx holds the JSON parsing and JSON Schema compiling shared by
+// the stage runners, validation and the CLI.
 package jsonx
 
 import (

@@ -1,8 +1,6 @@
 package validate
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/abellagonzalo/rail/internal/expr"
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/selector"
 )
@@ -164,9 +163,11 @@ func templatedFields(s *pipeline.Stage) []templatedField {
 
 func (c *checker) stage(s *pipeline.Stage, at place) {
 	if f, ok := s.Fields["output_schema"]; ok && s.OutputSchema != nil {
-		if err := checkSchema(s.OutputSchema); err != nil {
+		sch, err := checkSchema(s.OutputSchema)
+		if err != nil {
 			c.failField(f, f.Pos, "invalid-output-schema", "output_schema is not valid JSON Schema (Draft 2020-12): %v", err)
 		}
+		s.Compiled.OutputSchema = sch
 	}
 
 	// Guard form (a): the stage's own `if` guards all of its templates. An
@@ -366,22 +367,9 @@ func (c *checker) presence(from, to place) presence {
 }
 
 // checkSchema compiles an output_schema as Draft 2020-12, which checks it
-// against the metaschema.
-func checkSchema(schema map[string]any) error {
-	raw, err := json.Marshal(schema)
-	if err != nil {
-		return err
-	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return err
-	}
-	comp := jsonschema.NewCompiler()
-	comp.DefaultDraft(jsonschema.Draft2020)
-	if err := comp.AddResource("output_schema.json", doc); err != nil {
-		return err
-	}
-	_, err = comp.Compile("output_schema.json")
+// against the metaschema, and returns the compiled schema.
+func checkSchema(schema map[string]any) (*jsonschema.Schema, error) {
+	sch, err := jsonx.CompileSchema("output_schema.json", schema)
 	var se *jsonschema.SchemaValidationError
 	if errors.As(err, &se) {
 		var ve *jsonschema.ValidationError
@@ -389,13 +377,13 @@ func checkSchema(schema map[string]any) error {
 			var problems []string
 			leaves(ve, &problems)
 			sort.Strings(problems)
-			return errors.New(strings.Join(problems, "; "))
+			return nil, errors.New(strings.Join(problems, "; "))
 		}
 	}
 	if err != nil {
-		return oneLine(err)
+		return nil, oneLine(err)
 	}
-	return nil
+	return sch, nil
 }
 
 // leaves lists the innermost causes of a validation error, as

@@ -39,7 +39,7 @@ func TestAgentStageGetsItsRenderedFieldsAndProfile(t *testing.T) {
 		map[string]engine.StageResult{"implement": withSession(completed(map[string]any{}), "s-1"), "open_pr": completed(map[string]any{})})
 
 	req := h.runner.requests[0]
-	if req.Agent == nil || req.Agent.Profile.Name != "claude" || req.Agent.Prompt != "Implement #11\n" || req.Agent.ResumeSession != "" || req.OutputSchema["type"] != "object" {
+	if req.Agent == nil || req.Agent.Profile.Name != "claude" || req.Agent.Prompt != "Implement #11\n" || req.Agent.ResumeSession != "" || req.OutputSchema["type"] != "object" || req.CompiledOutputSchema == nil {
 		t.Errorf("implement request = %+v", req)
 	}
 	// rail's environment, then the profile's env, then the stage's (§6.1).

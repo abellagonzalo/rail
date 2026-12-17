@@ -2,9 +2,14 @@ package runner_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/runner"
 )
 
@@ -17,11 +22,44 @@ func decode(t *testing.T, s string) any {
 	return v
 }
 
+// compile compiles s, a JSON Schema, as validate would.
+func compile(t *testing.T, s string) *jsonschema.Schema {
+	t.Helper()
+	sch, err := jsonx.CompileSchema("output_schema.json", decode(t, s).(map[string]any))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sch
+}
+
+// A request with an output_schema but no compiled form is a rail bug:
+// OutputSchema panics rather than compile at run time.
+func TestOutputSchemaRefusesAnUncompiledSchema(t *testing.T) {
+	req := engine.Request{StageID: "a", OutputSchema: map[string]any{"type": "object"}}
+	got := func() (msg string) {
+		defer func() { msg = fmt.Sprint(recover()) }()
+		runner.OutputSchema(req)
+		return "no panic"
+	}()
+	want := "stage a: output_schema is not compiled: the pipeline was not compiled by validate.Validate"
+	if !strings.Contains(got, want) {
+		t.Errorf("got %q, want a panic with %q", got, want)
+	}
+	if runner.OutputSchema(engine.Request{}) != nil {
+		t.Error("a request without output_schema has a compiled schema")
+	}
+	sch := compile(t, `{"type":"object"}`)
+	req.CompiledOutputSchema = sch
+	if runner.OutputSchema(req) != sch {
+		t.Error("the compiled schema is not returned")
+	}
+}
+
 func TestCheckEnvelopeAcceptsBaseEnvelope(t *testing.T) {
-	env, problems, err := runner.CheckEnvelope(
+	env, problems := runner.CheckEnvelope(
 		decode(t, `{"status":"needs-human","message":"which one?","output":{"x":1}}`), nil)
-	if err != nil || len(problems) != 0 {
-		t.Fatalf("err=%v problems=%v", err, problems)
+	if len(problems) != 0 {
+		t.Fatalf("problems=%v", problems)
 	}
 	if env.Status != "needs-human" || env.Message != "which one?" || env.Output["x"] != float64(1) {
 		t.Errorf("envelope = %+v", env)
@@ -29,11 +67,8 @@ func TestCheckEnvelopeAcceptsBaseEnvelope(t *testing.T) {
 }
 
 func TestCheckEnvelopeReportsEveryProblemWithInstancePath(t *testing.T) {
-	_, problems, err := runner.CheckEnvelope(
+	_, problems := runner.CheckEnvelope(
 		decode(t, `{"status":"done","output":[],"extra":true}`), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	got := strings.Join(problems, "\n")
 	for _, want := range []string{"/status: ", "/output: ", "missing property 'message'", "additional properties 'extra'"} {
 		if !strings.Contains(got, want) {
@@ -43,42 +78,36 @@ func TestCheckEnvelopeReportsEveryProblemWithInstancePath(t *testing.T) {
 }
 
 func TestCheckEnvelopeRootProblem(t *testing.T) {
-	_, problems, err := runner.CheckEnvelope("just text", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, problems := runner.CheckEnvelope("just text", nil)
 	if len(problems) != 1 || !strings.HasPrefix(problems[0], "/: ") {
 		t.Errorf("problems = %q", problems)
 	}
 }
 
 func TestCheckEnvelopeOutputSchemaReplacesOutput(t *testing.T) {
-	schema := decode(t, `{"type":"object","properties":{"pr_url":{"type":"string"}},"required":["pr_url"]}`).(map[string]any)
-	_, problems, err := runner.CheckEnvelope(decode(t, `{"status":"completed","message":"","output":{}}`), schema)
-	if err != nil {
-		t.Fatal(err)
-	}
+	schema := compile(t, `{"type":"object","properties":{"pr_url":{"type":"string"}},"required":["pr_url"]}`)
+	_, problems := runner.CheckEnvelope(decode(t, `{"status":"completed","message":"","output":{}}`), schema)
 	if len(problems) != 1 || !strings.Contains(problems[0], "/output: ") || !strings.Contains(problems[0], "pr_url") {
 		t.Errorf("problems = %q", problems)
 	}
-	_, problems, _ = runner.CheckEnvelope(decode(t, `{"status":"completed","message":"","output":{"pr_url":"u"}}`), schema)
+	_, problems = runner.CheckEnvelope(decode(t, `{"status":"completed","message":"","output":{"pr_url":"u"}}`), schema)
 	if len(problems) != 0 {
 		t.Errorf("valid envelope rejected: %q", problems)
 	}
 }
 
 func TestCheckEnvelopeOutputSchemaAppliesOnlyToCompleted(t *testing.T) {
-	schema := decode(t, `{"type":"object","properties":{"pr_url":{"type":"string"}},"required":["pr_url"]}`).(map[string]any)
+	schema := compile(t, `{"type":"object","properties":{"pr_url":{"type":"string"}},"required":["pr_url"]}`)
 	for _, status := range []string{"needs-human", "error"} {
-		env, problems, err := runner.CheckEnvelope(decode(t, `{"status":"`+status+`","message":"why","output":{}}`), schema)
-		if err != nil || len(problems) != 0 {
-			t.Errorf("%s with output {}: err=%v problems=%q", status, err, problems)
+		env, problems := runner.CheckEnvelope(decode(t, `{"status":"`+status+`","message":"why","output":{}}`), schema)
+		if len(problems) != 0 {
+			t.Errorf("%s with output {}: problems=%q", status, problems)
 		}
 		if env.Status != status || env.Message != "why" {
 			t.Errorf("%s: envelope = %+v", status, env)
 		}
 	}
-	_, problems, _ := runner.CheckEnvelope(decode(t, `{"status":"error","message":"why","output":[]}`), schema)
+	_, problems := runner.CheckEnvelope(decode(t, `{"status":"error","message":"why","output":[]}`), schema)
 	if len(problems) != 1 || !strings.HasPrefix(problems[0], "/output: ") {
 		t.Errorf("error with non-object output: problems = %q", problems)
 	}

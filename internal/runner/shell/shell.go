@@ -5,6 +5,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
@@ -44,7 +46,7 @@ func stageResult(res runner.ProcResult, req engine.Request) engine.StageResult {
 	}
 
 	if req.Envelope {
-		return envelopeResult(res, req.OutputSchema)
+		return envelopeResult(res, runner.OutputSchema(req))
 	}
 
 	out := engine.StageResult{Result: records.Result{Status: engine.StatusCompleted}}
@@ -69,15 +71,12 @@ func stageResult(res runner.ProcResult, req engine.Request) engine.StageResult {
 
 // envelopeResult reads an exit-0 stdout as an envelope (§3.2). There are
 // no repair retries for deterministic stages.
-func envelopeResult(res runner.ProcResult, outputSchema map[string]any) engine.StageResult {
+func envelopeResult(res runner.ProcResult, outputSchema *jsonschema.Schema) engine.StageResult {
 	v, err := jsonx.ParseOne(res.Stdout)
 	if err != nil {
 		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+runner.StdoutJSONError(err).Error())
 	}
-	env, problems, err := runner.CheckEnvelope(v, outputSchema)
-	if err != nil {
-		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+err.Error())
-	}
+	env, problems := runner.CheckEnvelope(v, outputSchema)
 	if len(problems) > 0 {
 		return runner.Failure(engine.ReasonInvalidOutput, "invalid envelope: "+strings.Join(problems, "; "))
 	}

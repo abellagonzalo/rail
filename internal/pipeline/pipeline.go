@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/abellagonzalo/rail/internal/expr"
 	"github.com/abellagonzalo/rail/internal/selector"
 )
@@ -282,15 +284,15 @@ type Stage struct {
 	// EnvFields locates each value of Env, by key.
 	EnvFields map[string]Field
 
-	// Compiled is the stage's `if` and templated fields, compiled by
-	// validate. Decoding leaves it empty.
+	// Compiled is the stage's `if`, templated fields and output_schema,
+	// compiled by validate. Decoding leaves it empty.
 	Compiled Compiled
 }
 
 // Compiled holds a stage's compiled expressions: the `if` predicate and
-// each templated field (§4.6). A field is nil exactly when the stage does
-// not set it. validate.Validate fills it in; the engine evaluates it and
-// never compiles from the source strings.
+// each templated field (§4.6), and its compiled output_schema. A field is
+// nil exactly when the stage does not set it. validate.Validate fills it
+// in; the engine and runners use it and never compile from the sources.
 type Compiled struct {
 	If            *expr.Program
 	Run           *expr.Text
@@ -299,6 +301,9 @@ type Compiled struct {
 	ResumeSession *expr.Text
 	Message       *expr.Text
 	Env           map[string]*expr.Text // by key; nil when the stage sets no env
+	// OutputSchema is Stage.OutputSchema compiled as Draft 2020-12; nil
+	// when the stage has none.
+	OutputSchema *jsonschema.Schema
 }
 
 // SetText records the compiled form of the templated field key, one of
