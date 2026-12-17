@@ -157,12 +157,8 @@ func stageLine(s records.StageRecord) string {
 		return line + " running"
 	}
 	line += " " + s.Result.Status
-	if s.Iterations != nil {
-		if out, ok := s.Result.Output.(map[string]any); ok {
-			if exit, ok := out["exit"].(string); ok {
-				line += " exit=" + exit
-			}
-		}
+	if exit, ok := s.LoopExit(); ok {
+		line += " exit=" + exit
 	}
 	if s.Result.Reason != nil {
 		line += " (" + *s.Result.Reason + ")"

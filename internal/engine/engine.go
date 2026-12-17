@@ -571,7 +571,7 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 
 	r.clearLoopStages()
 	delete(r.context, pipeline.RootLoop)
-	result.Output = map[string]any{"iterations": iterations, "completed_count": completedCount, "exit": loopExit}
+	result.Output = records.LoopOutput(iterations, completedCount, loopExit)
 	r.emit(r.ports.Clock.Now(), records.LoopFinished{
 		LoopID: st.ID, Exit: loopExit, Iterations: iterations, CompletedCount: completedCount,
 	})
