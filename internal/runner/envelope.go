@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"sort"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/abellagonzalo/rail/internal/jsonx"
 )
 
 // Envelope is a validated envelope (spec §6.2).
@@ -146,18 +147,11 @@ func instancePath(at, loc string) string {
 	return at + loc
 }
 
-// ParseJSON parses b as exactly one JSON document.
-func ParseJSON(b []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		if err == io.EOF {
-			return nil, errors.New("empty output")
-		}
-		return nil, err
+// StdoutJSONError words a jsonx.ParseOne error for a stage's stdout: empty
+// input reads "empty output"; other errors pass through unchanged.
+func StdoutJSONError(err error) error {
+	if errors.Is(err, jsonx.ErrEmpty) {
+		return errors.New("empty output")
 	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("more than one JSON document")
-	}
-	return v, nil
+	return err
 }

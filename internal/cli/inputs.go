@@ -1,15 +1,13 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"sort"
 	"strings"
 
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 )
 
@@ -57,9 +55,9 @@ func resolveInputs(decl []pipeline.Input, args []string, file, wd string) (map[s
 		}
 		var v any = raw
 		if isJSON {
-			parsed, err := parseJSON([]byte(raw))
+			parsed, err := jsonx.ParseOne([]byte(raw))
 			if err != nil {
-				fail("invalid-input-json", "input %q: invalid JSON: %v", key, err)
+				fail("invalid-input-json", "input %q: invalid JSON: %v", key, jsonInputError(err))
 			}
 			v = parsed
 		}
@@ -80,8 +78,8 @@ func resolveInputs(decl []pipeline.Input, args []string, file, wd string) (map[s
 		case err != nil:
 			fail("invalid-input-file", "cannot read input file %s: %v", file, pathCause(err))
 		default:
-			if obj, err = parseJSON(src); err != nil {
-				fail("invalid-input-file", "input file %s: invalid JSON: %v", file, err)
+			if obj, err = jsonx.ParseOne(src); err != nil {
+				fail("invalid-input-file", "input file %s: invalid JSON: %v", file, jsonInputError(err))
 			} else if m, ok := obj.(map[string]any); !ok {
 				fail("invalid-input-file", "input file %s must hold a JSON object", file)
 			} else {
@@ -120,18 +118,11 @@ func resolveInputs(decl []pipeline.Input, args []string, file, wd string) (map[s
 	return values, nil
 }
 
-// parseJSON parses b as exactly one JSON document.
-func parseJSON(b []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		if err == io.EOF {
-			return nil, errors.New("empty")
-		}
-		return nil, err
+// jsonInputError words a jsonx.ParseOne error for an input value or file:
+// empty input reads "empty"; other errors pass through unchanged.
+func jsonInputError(err error) error {
+	if errors.Is(err, jsonx.ErrEmpty) {
+		return errors.New("empty")
 	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("more than one JSON document")
-	}
-	return v, nil
+	return err
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/runner"
 	"github.com/abellagonzalo/rail/internal/selector"
@@ -139,7 +140,8 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 			out.Result, out.Stops = stopped.Result, stopped.Stops
 			return withAttempt(out, *stopped.Reason, resumed)
 		}
-		parsed, parseErr := runner.ParseJSON(res.Stdout)
+		parsed, parseErr := jsonx.ParseOne(res.Stdout)
+		parseErr = runner.StdoutJSONError(parseErr)
 		if parseErr == nil && prof.session != nil {
 			// Background, not ctx: see the selector note above Run.
 			if s, err := prof.session.Run(context.Background(), parsed); err == nil {
