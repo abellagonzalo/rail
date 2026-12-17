@@ -96,8 +96,8 @@ func (c *checker) check() {
 }
 
 // profile compiles a profile's selectors and its exhausted and fatal
-// patterns (§9.2). A field
-// already in error (template-not-allowed, wrong-type) is not compiled.
+// patterns (§9.2). A field already in error (template-not-allowed,
+// wrong-type) is not compiled.
 func (c *checker) profile(p *pipeline.AgentProfile) {
 	if p == nil {
 		return

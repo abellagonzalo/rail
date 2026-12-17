@@ -277,7 +277,7 @@ stages:
           run: ./scripts/rail/comment-issue "$REPO" "$N" "$TEXT" needs-triage
         - id: comment_followups_error
           type: deterministic
-          if: '"pick_issue" in stages && trigger.stage_id in ["find_followups", "file_followups"]'
+          if: '"pick_issue" in stages && trigger.stage_id in ["find_followups", "file_followups"] && trigger.reason != "usage_exhausted"'
           env:
             REPO: "${{ inputs.repo }}"
             N: "${{ stages.pick_issue.output.number }}"
@@ -333,9 +333,10 @@ finally:
       env:
         OUTCOMES: "${{ inputs.outcomes_file }}"
         STATUS: "${{ run.status }}"
-        # A usage-limit stop (stop_on_limits) completes the run, so it has no
-        # run message: put the loop's break message, its reason, first on the
-        # line instead. Any other break is stop_if_empty's "Queue empty".
+        # A usage stop (stop_on_limits before an issue, stop_on_usage during
+        # one) completes the run, so it has no run message: put the loop's
+        # break message, its reason, first on the line instead. Any other
+        # break is stop_if_empty's "Queue empty".
         MESSAGE: '${{ "process_queue" in stages ? (stages.process_queue.output.exit == "break" && stages.process_queue.message != "Queue empty" ? stages.process_queue.message : run.message) : run.message }}'
         LABEL: "${{ inputs.label }}"
       run: ./scripts/rail/notify "$(./scripts/rail/summarize-outcomes "$OUTCOMES" "$STATUS" "$MESSAGE" "$LABEL")"
