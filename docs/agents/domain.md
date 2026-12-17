@@ -49,3 +49,5 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+
+Never rewrite a decided ADR in place. If a change overturns or extends part of a decision, write a short new ADR for the new rule and add a line to the old one: _Superseded in part by ADR-NNNN._ The history of when and why the rule changed stays readable.
