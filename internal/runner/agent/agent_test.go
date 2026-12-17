@@ -65,6 +65,9 @@ var claudeKeys = [][2]string{
 // that replace or add keys; an empty value drops the key.
 func claudeProfile(t testing.TB, set ...string) *pipeline.AgentProfile {
 	t.Helper()
+	if len(set)%2 != 0 {
+		t.Fatalf("claudeProfile: odd key/value list %q", set)
+	}
 	keys := slices.Clone(claudeKeys)
 	for i := 0; i+1 < len(set); i += 2 {
 		j := slices.IndexFunc(keys, func(kv [2]string) bool { return kv[0] == set[i] })

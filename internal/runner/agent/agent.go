@@ -31,8 +31,8 @@ func New(proc runner.Process) *Runner { return &Runner{proc: proc} }
 // compiled form: only validate.Validate makes a runnable pipeline, and the
 // runner never compiles from the source strings.
 func mustBeCompiled(p *pipeline.AgentProfile) {
-	missing := func(what string) {
-		panic("rail bug: agent " + p.Name + ": " + what + " is not compiled: the pipeline was not compiled by validate.Validate")
+	missing := func(path string) {
+		panic("rail bug: " + path + " is not compiled: the pipeline was not compiled by validate.Validate")
 	}
 	for _, sel := range []struct {
 		key, src string
@@ -44,7 +44,7 @@ func mustBeCompiled(p *pipeline.AgentProfile) {
 		{"error_message_path", p.ErrorMessagePath, p.Selectors.ErrorMessagePath},
 	} {
 		if sel.src != "" && sel.compiled == nil {
-			missing(sel.key)
+			missing("agents." + p.Name + "." + sel.key)
 		}
 	}
 	for _, pt := range append(slices.Clone(p.ExhaustedPatterns), p.FatalPatterns...) {
