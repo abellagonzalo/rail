@@ -193,3 +193,10 @@ func TestForceChannelIsPassedToTheProcess(t *testing.T) {
 		t.Error("Force not passed through")
 	}
 }
+
+func TestEmptyStdoutReadsEmptyOutput(t *testing.T) {
+	res, _ := runWith(t, steps(exited(0, " \n", "")), "always")
+	if res.Message != "invalid JSON on stdout: empty output" {
+		t.Errorf("message = %q", res.Message)
+	}
+}
