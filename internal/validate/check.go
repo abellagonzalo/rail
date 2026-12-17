@@ -42,13 +42,6 @@ const (
 	always
 )
 
-var (
-	resultKeys  = []string{"status", "message", "output", "session_id", "reason"}
-	triggerKeys = append(append([]string(nil), resultKeys...), "stage_id")
-	runKeys     = []string{"status", "message"}
-	loopKeys    = []string{"id", "iteration", "completed_count"}
-)
-
 type checker struct {
 	p      *pipeline.Pipeline
 	errs   *pipeline.ErrorSet // decoding's errors, added to
@@ -256,32 +249,32 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			}
 		}
 		switch r.Root {
-		case "env":
-		case "inputs":
+		case pipeline.RootEnv:
+		case pipeline.RootInputs:
 			switch {
 			case len(r.Keys) > 0 && !c.inputs[r.Keys[0]]:
 				fail("undeclared-input", "input %q is not declared", r.Keys[0])
 			case dynamicAt(r, 0):
-				fail("undeclared-input", "%s", needsLiteral("inputs", "input name"))
+				fail("undeclared-input", "%s", needsLiteral(pipeline.RootInputs, "input name"))
 			}
-		case "run":
-			keyOK("run", runKeys)
-		case "loop":
+		case pipeline.RootRun:
+			keyOK(pipeline.RootRun, pipeline.RunKeys)
+		case pipeline.RootLoop:
 			if !at.where.InLoop() {
-				fail("unknown-root", "loop is only available in the loop body and loop hooks")
+				fail("unknown-root", "%s is only available in the loop body and loop hooks", pipeline.RootLoop)
 				continue
 			}
-			keyOK("loop", loopKeys)
-		case "trigger":
+			keyOK(pipeline.RootLoop, pipeline.LoopKeys)
+		case pipeline.RootTrigger:
 			if !hasTrigger(at.where) {
-				fail("unknown-root", "trigger is only available in on_error and on_needs_human")
+				fail("unknown-root", "%s is only available in on_error and on_needs_human", pipeline.RootTrigger)
 				continue
 			}
-			keyOK("trigger", triggerKeys)
-		case "stages":
+			keyOK(pipeline.RootTrigger, pipeline.TriggerKeys)
+		case pipeline.RootStages:
 			c.stageRead(r, at, ifGuards, fail)
 		default: // $env included: it would bypass every check
-			fail("unknown-root", "unknown root %q (allowed: inputs, env, run, loop, stages, trigger)", r.Root)
+			fail("unknown-root", "unknown root %q (allowed: %s)", r.Root, strings.Join(pipeline.Roots, ", "))
 		}
 	}
 }
@@ -317,8 +310,8 @@ func (c *checker) stageRead(r expr.Ref, at place, ifGuards []string, fail func(c
 		return
 	}
 	switch {
-	case len(r.Keys) > 1 && !slices.Contains(resultKeys, r.Keys[1]):
-		fail("unknown-key", "stages.%s has no key %q (allowed: %s)", id, r.Keys[1], strings.Join(resultKeys, ", "))
+	case len(r.Keys) > 1 && !slices.Contains(pipeline.ResultKeys, r.Keys[1]):
+		fail("unknown-key", "stages.%s has no key %q (allowed: %s)", id, r.Keys[1], strings.Join(pipeline.ResultKeys, ", "))
 	case dynamicAt(r, 1):
 		fail("unknown-key", "%s", needsLiteral("stages."+id, "key"))
 	}

@@ -168,10 +168,10 @@ func runPipeline(ctx context.Context, cfg Config, ports Ports, store Store) Outc
 		inputs = map[string]any{}
 	}
 	r.context = map[string]any{
-		"inputs": inputs,
-		"env":    envMap(cfg.Env),
-		"run":    map[string]any{"status": RunRunning, "message": ""},
-		"stages": r.stages,
+		pipeline.RootInputs: inputs,
+		pipeline.RootEnv:    envMap(cfg.Env),
+		pipeline.RootRun:    runValue(RunRunning, ""),
+		pipeline.RootStages: r.stages,
 	}
 	r.state = State{
 		SchemaVersion: SchemaVersion,
@@ -224,7 +224,7 @@ func runPipeline(ctx context.Context, cfg Config, ports Ports, store Store) Outc
 	}
 
 	r.runDecided = true
-	r.context["run"] = map[string]any{"status": status, "message": message}
+	r.context[pipeline.RootRun] = runValue(status, message)
 	if r.runFinally(ctx, p.Finally, levelPipeline, placement{}) || r.storeError() != nil {
 		status = RunFailed
 	}
@@ -278,8 +278,8 @@ func (r *run) runTriggeredHook(ctx context.Context, onError, onNeedsHuman *pipel
 	if t.Status == StatusNeedsHuman {
 		hook, name = onNeedsHuman, pipeline.HookOnNeedsHuman
 	}
-	r.context["trigger"] = triggerValue(t)
-	defer delete(r.context, "trigger")
+	r.context[pipeline.RootTrigger] = triggerValue(t)
+	defer delete(r.context, pipeline.RootTrigger)
 	return hook, r.runHook(ctx, hook, name, level, sc, &t.StageID)
 }
 
@@ -492,8 +492,8 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 		}
 		iterations++
 		r.clearLoopStages()
-		loopCtx := map[string]any{"id": st.ID, "iteration": iterations, "completed_count": completedCount}
-		r.context["loop"] = loopCtx
+		loopCtx := map[string]any{pipeline.KeyID: st.ID, pipeline.KeyIteration: iterations, pipeline.KeyCompletedCount: completedCount}
+		r.context[pipeline.RootLoop] = loopCtx
 
 		startedAt := r.ports.Clock.Now()
 		rec := &r.state.Stages[r.loopIdx]
@@ -535,7 +535,7 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 		case endDone:
 			itExit = ExitEnd
 			completedCount++
-			loopCtx["completed_count"] = completedCount
+			loopCtx[pipeline.KeyCompletedCount] = completedCount
 		case endControl:
 			control(end.action, end.message)
 		case endStop:
@@ -578,7 +578,7 @@ func (r *run) runLoop(ctx context.Context, st pipeline.Stage) (StageResult, stri
 	}
 
 	r.clearLoopStages()
-	delete(r.context, "loop")
+	delete(r.context, pipeline.RootLoop)
 	result.Output = map[string]any{"iterations": iterations, "completed_count": completedCount, "exit": loopExit}
 	r.emit(r.ports.Clock.Now(), EventLoopFinished,
 		Field{"loop_id", st.ID}, Field{"exit", loopExit},
@@ -612,7 +612,7 @@ func triggerOf(id string, res Result) Trigger {
 // triggerValue is a trigger as expressions see it (§4.1).
 func triggerValue(t Trigger) map[string]any {
 	v := resultValue(Result{Status: t.Status, Message: t.Message, Output: t.Output, SessionID: t.SessionID, Reason: t.Reason})
-	v["stage_id"] = t.StageID
+	v[pipeline.KeyStageID] = t.StageID
 	return v
 }
 
@@ -624,19 +624,24 @@ func failure(reason, msg string) StageResult {
 // null for absent session ids and reasons.
 func resultValue(res Result) map[string]any {
 	v := map[string]any{
-		"status":     res.Status,
-		"message":    res.Message,
-		"output":     res.Output,
-		"session_id": nil,
-		"reason":     nil,
+		pipeline.KeyStatus:    res.Status,
+		pipeline.KeyMessage:   res.Message,
+		pipeline.KeyOutput:    res.Output,
+		pipeline.KeySessionID: nil,
+		pipeline.KeyReason:    nil,
 	}
 	if res.SessionID != nil {
-		v["session_id"] = *res.SessionID
+		v[pipeline.KeySessionID] = *res.SessionID
 	}
 	if res.Reason != nil {
-		v["reason"] = *res.Reason
+		v[pipeline.KeyReason] = *res.Reason
 	}
 	return v
+}
+
+// runValue is `run` as expressions see it (§4.1).
+func runValue(status, message string) map[string]any {
+	return map[string]any{pipeline.KeyStatus: status, pipeline.KeyMessage: message}
 }
 
 // envMap is rail's environment as the `env` root: a map of strings.
