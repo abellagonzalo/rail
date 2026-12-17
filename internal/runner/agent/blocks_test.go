@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/abellagonzalo/rail/internal/runner/runnertest"
 	"github.com/abellagonzalo/rail/internal/testkit"
 )
 
@@ -34,21 +35,21 @@ func golden(t *testing.T, name, got string) {
 func TestInjectedBlockFollowsThePrompt(t *testing.T) {
 	prof := claudeProfile()
 	prof.InjectSchema = true
-	p := &fakeProcess{steps: []step{exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	run(t, p, request(prof, newFiles()))
-	golden(t, "injected", string(p.calls[0].cmd.Stdin))
+	p := steps(exited(0, reply("s", envelope("completed", "", okSummary)), ""))
+	run(t, p, request(prof, runnertest.NewFiles()))
+	golden(t, "injected", string(p.Spawns[0].Cmd.Stdin))
 }
 
 func TestFreshRepairPromptWithInjection(t *testing.T) {
 	prof := claudeProfile()
 	prof.InjectSchema = true
 	prof.ResumeCmd = nil
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, "Sure! Here is what I did...\n", ""),
 		exited(0, reply("s", envelope("completed", "", okSummary)), ""),
-	}}
-	run(t, p, request(prof, newFiles()))
-	prompt := string(p.calls[1].cmd.Stdin)
+	)
+	run(t, p, request(prof, runnertest.NewFiles()))
+	prompt := string(p.Spawns[1].Cmd.Stdin)
 	golden(t, "repair-fresh", prompt)
 	if n := strings.Count(prompt, "It must validate against this JSON Schema:"); n != 1 {
 		t.Errorf("fresh repair prompt has the schema %d times, want once", n)
@@ -61,31 +62,31 @@ func TestFreshRepairPromptWithInjection(t *testing.T) {
 func TestResumeRepairPromptWithInjection(t *testing.T) {
 	prof := claudeProfile()
 	prof.InjectSchema = true
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, reply("s-1", map[string]any{"status": "done"}), ""),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
-	}}
-	run(t, p, request(prof, newFiles()))
-	golden(t, "repair-resume-injected", string(p.calls[1].cmd.Stdin))
+	)
+	run(t, p, request(prof, runnertest.NewFiles()))
+	golden(t, "repair-resume-injected", string(p.Spawns[1].Cmd.Stdin))
 }
 
 func TestResumeRepairPromptQuotesTheExtractedPayload(t *testing.T) {
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, reply("s-1", map[string]any{"status": "done", "output": map[string]any{"summary": 3}, "extra": "<&>"}), ""),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
-	}}
-	run(t, p, request(claudeProfile(), newFiles()))
-	golden(t, "repair-resume", string(p.calls[1].cmd.Stdin))
+	)
+	run(t, p, request(claudeProfile(), runnertest.NewFiles()))
+	golden(t, "repair-resume", string(p.Spawns[1].Cmd.Stdin))
 }
 
 func TestRepairBlockCutsTheReplyAt8KiB(t *testing.T) {
 	long := strings.Repeat("é", 5000) // 10000 bytes, two per rune
 	prof := claudeProfile()
 	prof.ResumeCmd = nil
-	p := &fakeProcess{steps: []step{exited(0, long, ""), exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	run(t, p, request(prof, newFiles()))
+	p := steps(exited(0, long, ""), exited(0, reply("s", envelope("completed", "", okSummary)), ""))
+	run(t, p, request(prof, runnertest.NewFiles()))
 
-	prompt := string(p.calls[1].cmd.Stdin)
+	prompt := string(p.Spawns[1].Cmd.Stdin)
 	quoted := strings.Repeat("é", 4096) + "…[truncated]\n"
 	if !strings.Contains(prompt, "Previous reply:\n"+quoted+"Reply again") {
 		t.Errorf("prompt does not quote the first 8 KiB:\n%.200s…", prompt)

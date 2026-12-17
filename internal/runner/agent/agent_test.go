@@ -3,81 +3,33 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/pipeline"
-	"github.com/abellagonzalo/rail/internal/runner"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
+	"github.com/abellagonzalo/rail/internal/runner/runnertest"
 )
-
-// --- fakes ---------------------------------------------------------------
-
-// step is one scripted attempt: a result, or a hang until ctx ends (as a
-// process stopped with the stop sequence would). during runs inside Spawn.
-type step struct {
-	result runner.ProcResult
-	hang   bool
-	during func()
-}
-
-type call struct {
-	cmd      runner.Command
-	deadline time.Time
-}
-
-type fakeProcess struct {
-	steps []step
-	calls []call
-}
-
-func (p *fakeProcess) Spawn(ctx context.Context, cmd runner.Command) (runner.ProcResult, error) {
-	dl, _ := ctx.Deadline()
-	p.calls = append(p.calls, call{cmd: cmd, deadline: dl})
-	if len(p.steps) == 0 {
-		return runner.ProcResult{}, fmt.Errorf("fakeProcess: no step left for call %d", len(p.calls))
-	}
-	s := p.steps[0]
-	p.steps = p.steps[1:]
-	if s.during != nil {
-		s.during()
-	}
-	if s.hang {
-		<-ctx.Done()
-		cause := runner.CauseInterrupt
-		if ctx.Err() == context.DeadlineExceeded {
-			cause = runner.CauseTimeout
-		}
-		return runner.ProcResult{Stdout: []byte(`{"session_id":"late"}`),
-			Stops: []runner.Stop{{Step: runner.StepSIGTERM, Cause: cause}}}, nil
-	}
-	return s.result, nil
-}
-
-type memFiles struct {
-	files  map[string]string
-	schema string
-}
-
-func newFiles() *memFiles { return &memFiles{files: map[string]string{}} }
-
-func (l *memFiles) WriteLog(attempt int, stream string, data []byte) error {
-	l.files[fmt.Sprintf("%d.%s", attempt, stream)] = string(data)
-	return nil
-}
-
-func (l *memFiles) WriteSchema(data []byte) (string, error) {
-	l.schema = string(data)
-	return "/run/schemas/implement.json", nil
-}
 
 // --- helpers -------------------------------------------------------------
 
-func exited(code int, stdout, stderr string) step {
-	return step{result: runner.ProcResult{Stdout: []byte(stdout), Stderr: []byte(stderr), ExitCode: &code}}
+// steps is a fake process scripted with the given steps.
+func steps(s ...runnertest.Scripted) *runnertest.Process { return &runnertest.Process{Script: s} }
+
+func exited(code int, stdout, stderr string) runnertest.Scripted {
+	return runnertest.Exited(code, stdout, stderr)
+}
+
+// hung is an attempt that runs until ctx ends, as one stopped with the stop
+// sequence would.
+func hung() runnertest.Scripted { return runnertest.Hung(`{"session_id":"late"}`) }
+
+// during is s with f run inside Spawn, before it returns or hangs.
+func during(s runnertest.Scripted, f func()) runnertest.Scripted {
+	s.During = f
+	return s
 }
 
 // reply is a claude-like result object carrying payload as structured_output.
@@ -119,7 +71,7 @@ func request(prof *pipeline.AgentProfile, files engine.StageFiles) engine.Reques
 		OutputSchema: summarySchema, Files: files}
 }
 
-func run(t *testing.T, p *fakeProcess, req engine.Request) engine.StageResult {
+func run(t *testing.T, p *runnertest.Process, req engine.Request) engine.StageResult {
 	t.Helper()
 	return agent.New(p).Run(context.Background(), req)
 }
@@ -168,8 +120,8 @@ func attempts(r engine.StageResult) string {
 // --- tests ---------------------------------------------------------------
 
 func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(0, reply("s-1", envelope("completed", "done", map[string]any{"summary": "it works"})), "")}}
-	logs := newFiles()
+	p := steps(exited(0, reply("s-1", envelope("completed", "done", map[string]any{"summary": "it works"})), ""))
+	logs := runnertest.NewFiles()
 	res := run(t, p, request(claudeProfile(), logs))
 
 	if res.Status != engine.StatusCompleted || res.Message != "done" || res.Reason != nil {
@@ -190,15 +142,15 @@ func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 }
 
 func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), "")}}
-	logs := newFiles()
+	p := steps(exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), ""))
+	logs := runnertest.NewFiles()
 	run(t, p, request(claudeProfile(), logs))
 
-	c := p.calls[0].cmd
+	c := p.Spawns[0].Cmd
 	// The CLI gets the base envelope schema even though the stage sets an
 	// output_schema: agent CLIs reject a root anyOf (§6.2, ADR 0004).
 	schema := `{"additionalProperties":false,"properties":{"message":{"type":"string"},"output":{"type":"object"},"status":{"enum":["completed","needs-human","error"],"type":"string"}},"required":["status","message","output"],"type":"object"}`
-	want := []string{"claude", "-p", "--json-schema=" + schema, "--schema-file", "/run/schemas/implement.json"}
+	want := []string{"claude", "-p", "--json-schema=" + schema, "--schema-file", runnertest.SchemaPath}
 	if toJSON(t, c.Args) != toJSON(t, want) {
 		t.Errorf("args =\n%q\nwant\n%q", c.Args, want)
 	}
@@ -206,10 +158,10 @@ func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
 		t.Errorf("stdin %q cwd %q env %v", c.Stdin, c.Cwd, c.Env)
 	}
 	var pretty any
-	if err := json.Unmarshal([]byte(logs.schema), &pretty); err != nil || toJSON(t, pretty) != schema {
-		t.Errorf("schema file = %s (%v)", logs.schema, err)
+	if err := json.Unmarshal([]byte(logs.Schema), &pretty); err != nil || toJSON(t, pretty) != schema {
+		t.Errorf("schema file = %s (%v)", logs.Schema, err)
 	}
-	if logs.files["0.prompt"] != "Implement issue #11\n" || logs.files["0.stdout"] == "" {
-		t.Errorf("logs = %v", logs.files)
+	if logs.Logs["0.prompt"] != "Implement issue #11\n" || logs.Logs["0.stdout"] == "" {
+		t.Errorf("logs = %v", logs.Logs)
 	}
 }

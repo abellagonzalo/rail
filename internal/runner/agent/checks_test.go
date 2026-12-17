@@ -11,6 +11,7 @@ import (
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/runner"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
+	"github.com/abellagonzalo/rail/internal/runner/runnertest"
 )
 
 var okSummary = map[string]any{"summary": "x"}
@@ -22,8 +23,8 @@ func cliError(session, result string) string {
 // --- check 1: timeout and interrupts -------------------------------------
 
 func TestTimeoutStopsTheAttemptWithoutParsingStdout(t *testing.T) {
-	p := &fakeProcess{steps: []step{{hang: true}}}
-	req := request(claudeProfile(), newFiles())
+	p := steps(hung())
+	req := request(claudeProfile(), runnertest.NewFiles())
 	req.Timeout = 20 * time.Millisecond
 	res := run(t, p, req)
 
@@ -42,31 +43,31 @@ func TestTimeoutStopsTheAttemptWithoutParsingStdout(t *testing.T) {
 }
 
 func TestTheTimeoutCoversEveryAttemptTogether(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(0, "not json", ""), {hang: true}}}
-	req := request(claudeProfile(), newFiles())
+	p := steps(exited(0, "not json", ""), hung())
+	req := request(claudeProfile(), runnertest.NewFiles())
 	req.Timeout = 20 * time.Millisecond
 	if res := run(t, p, req); reason(res) != engine.ReasonTimeout {
 		t.Fatalf("got %+v", res.Result)
 	}
-	if len(p.calls) != 2 {
-		t.Fatalf("calls = %d", len(p.calls))
+	if len(p.Spawns) != 2 {
+		t.Fatalf("calls = %d", len(p.Spawns))
 	}
-	if p.calls[0].deadline.IsZero() || !p.calls[0].deadline.Equal(p.calls[1].deadline) {
-		t.Errorf("deadlines %v and %v: want one deadline for both attempts", p.calls[0].deadline, p.calls[1].deadline)
+	if p.Spawns[0].Deadline.IsZero() || !p.Spawns[0].Deadline.Equal(p.Spawns[1].Deadline) {
+		t.Errorf("deadlines %v and %v: want one deadline for both attempts", p.Spawns[0].Deadline, p.Spawns[1].Deadline)
 	}
 }
 
 func TestTimeoutBetweenAttemptsStartsNoFurtherAttempt(t *testing.T) {
-	p := &fakeProcess{steps: []step{
-		{result: exited(0, "not json", "").result, during: func() { time.Sleep(40 * time.Millisecond) }},
+	p := steps(
+		during(exited(0, "not json", ""), func() { time.Sleep(40 * time.Millisecond) }),
 		exited(0, reply("s", envelope("completed", "", okSummary)), ""),
-	}}
-	req := request(claudeProfile(), newFiles())
+	)
+	req := request(claudeProfile(), runnertest.NewFiles())
 	req.Timeout = 20 * time.Millisecond
 	res := run(t, p, req)
 
-	if reason(res) != engine.ReasonTimeout || res.Message != "timed out after 20ms" || len(p.calls) != 1 {
-		t.Fatalf("got %+v after %d calls", res.Result, len(p.calls))
+	if reason(res) != engine.ReasonTimeout || res.Message != "timed out after 20ms" || len(p.Spawns) != 1 {
+		t.Fatalf("got %+v after %d calls", res.Result, len(p.Spawns))
 	}
 	if session(res) != "<nil>" {
 		t.Errorf("session = %s", session(res))
@@ -75,8 +76,8 @@ func TestTimeoutBetweenAttemptsStartsNoFurtherAttempt(t *testing.T) {
 
 func TestInterruptStopsTheRunningAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &fakeProcess{steps: []step{{hang: true, during: cancel}}}
-	res := agent.New(p).Run(ctx, request(claudeProfile(), newFiles()))
+	p := steps(during(hung(), cancel))
+	res := agent.New(p).Run(ctx, request(claudeProfile(), runnertest.NewFiles()))
 
 	if reason(res) != engine.ReasonInterrupted || session(res) != "<nil>" || res.Output != nil {
 		t.Fatalf("got %+v", res.Result)
@@ -88,14 +89,14 @@ func TestInterruptStopsTheRunningAttempt(t *testing.T) {
 
 func TestInterruptBetweenAttemptsStartsNoFurtherAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &fakeProcess{steps: []step{
-		{result: exited(0, reply("s-1", "not an envelope"), "").result, during: cancel},
+	p := steps(
+		during(exited(0, reply("s-1", "not an envelope"), ""), cancel),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
-	}}
-	res := agent.New(p).Run(ctx, request(claudeProfile(), newFiles()))
+	)
+	res := agent.New(p).Run(ctx, request(claudeProfile(), runnertest.NewFiles()))
 
-	if reason(res) != engine.ReasonInterrupted || len(p.calls) != 1 || len(res.Stops) != 0 {
-		t.Fatalf("got %+v, %d calls, stops %v", res.Result, len(p.calls), res.Stops)
+	if reason(res) != engine.ReasonInterrupted || len(p.Spawns) != 1 || len(res.Stops) != 0 {
+		t.Fatalf("got %+v, %d calls, stops %v", res.Result, len(p.Spawns), res.Stops)
 	}
 	if session(res) != "<nil>" {
 		t.Errorf("session = %s", session(res))
@@ -105,14 +106,14 @@ func TestInterruptBetweenAttemptsStartsNoFurtherAttempt(t *testing.T) {
 // --- check 2: fatal patterns ---------------------------------------------
 
 func TestFatalPatternOnStderrWinsEvenOverAValidReply(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(0, reply("s-1", envelope("completed", "", okSummary)), "Claude AI usage limit reached|1765555200")}}
-	res := run(t, p, request(claudeProfile(), newFiles()))
+	p := steps(exited(0, reply("s-1", envelope("completed", "", okSummary)), "Claude AI usage limit reached|1765555200"))
+	res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 
 	if reason(res) != engine.ReasonFatalPattern || res.Message != `fatal pattern "usage limit reached" matched` {
 		t.Fatalf("got %+v", res.Result)
 	}
-	if len(p.calls) != 1 || attempts(res) != "fatal_pattern/fresh" {
-		t.Errorf("calls %d, attempts %q: no repair retry", len(p.calls), attempts(res))
+	if len(p.Spawns) != 1 || attempts(res) != "fatal_pattern/fresh" {
+		t.Errorf("calls %d, attempts %q: no repair retry", len(p.Spawns), attempts(res))
 	}
 }
 
@@ -120,7 +121,7 @@ func TestFatalPatternOnStdoutCountsOnlyWhenTheRunFailed(t *testing.T) {
 	text := "usage limit reached"
 	cases := []struct {
 		name   string
-		step   step
+		step   runnertest.Scripted
 		reason string
 	}{
 		{"exit 0, valid reply", exited(0, reply("s", envelope("completed", text, okSummary)), ""), "<nil>"},
@@ -129,7 +130,7 @@ func TestFatalPatternOnStdoutCountsOnlyWhenTheRunFailed(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := run(t, &fakeProcess{steps: []step{c.step}}, request(claudeProfile(), newFiles()))
+			res := run(t, steps(c.step), request(claudeProfile(), runnertest.NewFiles()))
 			if reason(res) != c.reason {
 				t.Fatalf("reason = %s, want %s (%+v)", reason(res), c.reason, res.Result)
 			}
@@ -140,8 +141,8 @@ func TestFatalPatternOnStdoutCountsOnlyWhenTheRunFailed(t *testing.T) {
 // --- checks 3–4: error_if ------------------------------------------------
 
 func TestErrorIfIsACLIErrorWithTheSelectedMessage(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(1, cliError("s-9", "Reached max turns"), "some stderr")}}
-	res := run(t, p, request(claudeProfile(), newFiles()))
+	p := steps(exited(1, cliError("s-9", "Reached max turns"), "some stderr"))
+	res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 
 	if reason(res) != engine.ReasonCLIError || res.Message != "Reached max turns" || res.Output != nil {
 		t.Fatalf("got %+v", res.Result)
@@ -149,8 +150,8 @@ func TestErrorIfIsACLIErrorWithTheSelectedMessage(t *testing.T) {
 	if session(res) != "s-9" {
 		t.Errorf("session = %s: recorded on every status", session(res))
 	}
-	if len(p.calls) != 1 || res.ExitCode == nil || *res.ExitCode != 1 {
-		t.Errorf("calls %d, exit %v", len(p.calls), res.ExitCode)
+	if len(p.Spawns) != 1 || res.ExitCode == nil || *res.ExitCode != 1 {
+		t.Errorf("calls %d, exit %v", len(p.Spawns), res.ExitCode)
 	}
 }
 
@@ -166,7 +167,7 @@ func TestCLIErrorMessageFallsBackToStderrAndRendersNonStringsAsJSON(t *testing.T
 	for _, c := range cases {
 		prof := claudeProfile()
 		prof.ErrorMessagePath = c.path
-		res := run(t, &fakeProcess{steps: []step{exited(0, c.stdout, "first line\nsecond")}}, request(prof, newFiles()))
+		res := run(t, steps(exited(0, c.stdout, "first line\nsecond")), request(prof, runnertest.NewFiles()))
 		if reason(res) != engine.ReasonCLIError || res.Message != c.want {
 			t.Errorf("%q: got %s %q, want %q", c.path, reason(res), res.Message, c.want)
 		}
@@ -176,7 +177,7 @@ func TestCLIErrorMessageFallsBackToStderrAndRendersNonStringsAsJSON(t *testing.T
 func TestErrorIfIsSkippedWhenStdoutDoesNotParse(t *testing.T) {
 	prof := claudeProfile()
 	prof.ErrorIf = "true"
-	res := run(t, &fakeProcess{steps: []step{exited(2, "boom", "it broke\nmore")}}, request(prof, newFiles()))
+	res := run(t, steps(exited(2, "boom", "it broke\nmore")), request(prof, runnertest.NewFiles()))
 
 	if reason(res) != engine.ReasonExitCode || res.Message != "exit code 2: it broke" {
 		t.Fatalf("got %+v", res.Result)
@@ -186,11 +187,11 @@ func TestErrorIfIsSkippedWhenStdoutDoesNotParse(t *testing.T) {
 // --- check 5: exit code --------------------------------------------------
 
 func TestNonZeroExitIsNotRepairedEvenWithAValidReply(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(3, reply("s-1", envelope("completed", "", okSummary)), "")}}
-	res := run(t, p, request(claudeProfile(), newFiles()))
+	p := steps(exited(3, reply("s-1", envelope("completed", "", okSummary)), ""))
+	res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 
-	if reason(res) != engine.ReasonExitCode || res.Output != nil || len(p.calls) != 1 {
-		t.Fatalf("got %+v after %d calls", res.Result, len(p.calls))
+	if reason(res) != engine.ReasonExitCode || res.Output != nil || len(p.Spawns) != 1 {
+		t.Fatalf("got %+v after %d calls", res.Result, len(p.Spawns))
 	}
 	if session(res) != "s-1" {
 		t.Errorf("session = %s", session(res))
@@ -214,7 +215,7 @@ func TestInvalidOutputCases(t *testing.T) {
 			if name == "extract_path fails" {
 				prof.ExtractPath = ".structured_output[]" // two results
 			}
-			res := run(t, &fakeProcess{steps: []step{exited(0, stdout, "")}}, request(prof, newFiles()))
+			res := run(t, steps(exited(0, stdout, "")), request(prof, runnertest.NewFiles()))
 			if reason(res) != engine.ReasonInvalidOutput || res.Output != nil {
 				t.Fatalf("got %+v", res.Result)
 			}
@@ -236,8 +237,8 @@ func TestEnvelopeStatusBecomesTheStageStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		out := map[string]any{"summary": "partial"}
-		p := &fakeProcess{steps: []step{exited(0, reply("s-2", envelope(c.status, "Which policy?", out)), "")}}
-		res := run(t, p, request(claudeProfile(), newFiles()))
+		p := steps(exited(0, reply("s-2", envelope(c.status, "Which policy?", out)), ""))
+		res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 		if res.Status != c.status || reason(res) != c.reason || res.Message != "Which policy?" {
 			t.Errorf("%s: got %+v", c.status, res.Result)
 		}
@@ -251,8 +252,8 @@ func TestEnvelopeStatusBecomesTheStageStatus(t *testing.T) {
 // or error reply need not fill its required properties, and is not repaired.
 func TestNonCompletedEnvelopeSkipsTheOutputSchema(t *testing.T) {
 	for _, status := range []string{engine.StatusNeedsHuman, engine.StatusError} {
-		p := &fakeProcess{steps: []step{exited(0, reply("s-2", envelope(status, "Which policy?", map[string]any{})), "")}}
-		res := run(t, p, request(claudeProfile(), newFiles()))
+		p := steps(exited(0, reply("s-2", envelope(status, "Which policy?", map[string]any{})), ""))
+		res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 		if res.Status != status || len(res.AttemptLog) != 1 || toJSON(t, res.Output) != `{}` {
 			t.Errorf("%s: got %+v, attempts %d", status, res.Result, len(res.AttemptLog))
 		}
@@ -263,7 +264,7 @@ func TestWithoutExtractPathTheWholeStdoutIsTheEnvelope(t *testing.T) {
 	prof := claudeProfile()
 	prof.ExtractPath, prof.SessionIDPath, prof.ErrorIf = "", "", ""
 	stdout := toJSON(t, envelope("completed", "ok", okSummary))
-	res := run(t, &fakeProcess{steps: []step{exited(0, stdout, "")}}, request(prof, newFiles()))
+	res := run(t, steps(exited(0, stdout, "")), request(prof, runnertest.NewFiles()))
 	if res.Status != engine.StatusCompleted || session(res) != "<nil>" {
 		t.Fatalf("got %+v", res.Result)
 	}
@@ -272,11 +273,11 @@ func TestWithoutExtractPathTheWholeStdoutIsTheEnvelope(t *testing.T) {
 // --- session ids ---------------------------------------------------------
 
 func TestTheLatestStringSessionIDWinsAndOthersAreIgnored(t *testing.T) {
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, reply("s-1", "bad"), ""),
 		exited(0, `{"subtype":"success","is_error":false,"session_id": 42, "structured_output": {"status":"completed","message":"","output":{"summary":"x"}}}`, ""),
-	}}
-	res := run(t, p, request(claudeProfile(), newFiles()))
+	)
+	res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 	if res.Status != engine.StatusCompleted || session(res) != "s-1" {
 		t.Fatalf("got %+v, session %s", res.Result, session(res))
 	}
@@ -285,11 +286,11 @@ func TestTheLatestStringSessionIDWinsAndOthersAreIgnored(t *testing.T) {
 // --- repair retries ------------------------------------------------------
 
 func TestResumeRepairResumesTheCapturedSession(t *testing.T) {
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, reply("s-1", nil), ""),
 		exited(0, reply("s-1", envelope("completed", "fixed", okSummary)), ""),
-	}}
-	logs := newFiles()
+	)
+	logs := runnertest.NewFiles()
 	res := run(t, p, request(claudeProfile(), logs))
 
 	if res.Status != engine.StatusCompleted || res.Message != "fixed" {
@@ -298,16 +299,16 @@ func TestResumeRepairResumesTheCapturedSession(t *testing.T) {
 	if attempts(res) != "invalid_output/fresh ok/resumed" {
 		t.Errorf("attempt log %q", attempts(res))
 	}
-	args := p.calls[1].cmd.Args
+	args := p.Spawns[1].Cmd.Args
 	if args[len(args)-1] != "--resume=s-1" {
 		t.Errorf("repair args = %q", args)
 	}
-	prompt := string(p.calls[1].cmd.Stdin)
+	prompt := string(p.Spawns[1].Cmd.Stdin)
 	if !strings.HasPrefix(prompt, "The previous reply to this task was invalid.\n") {
 		t.Errorf("resume repair prompt = %q", prompt)
 	}
-	if logs.files["1.prompt"] != prompt || logs.files["1.stdout"] == "" {
-		t.Errorf("attempt 1 logs = %v", logs.files)
+	if logs.Logs["1.prompt"] != prompt || logs.Logs["1.stdout"] == "" {
+		t.Errorf("attempt 1 logs = %v", logs.Logs)
 	}
 }
 
@@ -318,18 +319,18 @@ func TestFreshRepairWithoutASessionOrResumeCmd(t *testing.T) {
 	noResume.ResumeCmd = nil
 	for name, prof := range map[string]*pipeline.AgentProfile{"no session": noSession, "no resume_cmd": noResume} {
 		t.Run(name, func(t *testing.T) {
-			p := &fakeProcess{steps: []step{
+			p := steps(
 				exited(0, reply("s-1", nil), ""),
 				exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
-			}}
-			res := run(t, p, request(prof, newFiles()))
+			)
+			res := run(t, p, request(prof, runnertest.NewFiles()))
 			if res.Status != engine.StatusCompleted || attempts(res) != "invalid_output/fresh ok/fresh" {
 				t.Fatalf("got %+v, attempts %q", res.Result, attempts(res))
 			}
-			if p.calls[1].cmd.Args[0] != "claude" || strings.Contains(strings.Join(p.calls[1].cmd.Args, " "), "--resume") {
-				t.Errorf("args = %q", p.calls[1].cmd.Args)
+			if p.Spawns[1].Cmd.Args[0] != "claude" || strings.Contains(strings.Join(p.Spawns[1].Cmd.Args, " "), "--resume") {
+				t.Errorf("args = %q", p.Spawns[1].Cmd.Args)
 			}
-			prompt := string(p.calls[1].cmd.Stdin)
+			prompt := string(p.Spawns[1].Cmd.Stdin)
 			if !strings.HasPrefix(prompt, "Implement issue #11\n\n---\nThe previous reply") {
 				t.Errorf("fresh repair prompt = %q", prompt)
 			}
@@ -338,15 +339,15 @@ func TestFreshRepairWithoutASessionOrResumeCmd(t *testing.T) {
 }
 
 func TestRepairExhausted(t *testing.T) {
-	p := &fakeProcess{steps: []step{
+	p := steps(
 		exited(0, "Sure! Here is what I did", ""),
 		exited(0, reply("s-1", envelope("completed", "", map[string]any{})), ""),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
-	}}
-	res := run(t, p, request(claudeProfile(), newFiles()))
+	)
+	res := run(t, p, request(claudeProfile(), runnertest.NewFiles()))
 
-	if reason(res) != engine.ReasonInvalidOutput || res.Output != nil || len(p.calls) != 2 {
-		t.Fatalf("got %+v after %d calls", res.Result, len(p.calls))
+	if reason(res) != engine.ReasonInvalidOutput || res.Output != nil || len(p.Spawns) != 2 {
+		t.Fatalf("got %+v after %d calls", res.Result, len(p.Spawns))
 	}
 	if res.Message != "invalid output after 2 attempts: /output: missing property 'summary'" {
 		t.Errorf("message = %q", res.Message)
@@ -359,21 +360,21 @@ func TestRepairExhausted(t *testing.T) {
 func TestZeroRepairRetriesDisablesRepair(t *testing.T) {
 	prof := claudeProfile()
 	prof.MaxRepairRetries = 0
-	p := &fakeProcess{steps: []step{exited(0, "nope", ""), exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	res := run(t, p, request(prof, newFiles()))
-	if reason(res) != engine.ReasonInvalidOutput || len(p.calls) != 1 {
-		t.Fatalf("got %+v after %d calls", res.Result, len(p.calls))
+	p := steps(exited(0, "nope", ""), exited(0, reply("s", envelope("completed", "", okSummary)), ""))
+	res := run(t, p, request(prof, runnertest.NewFiles()))
+	if reason(res) != engine.ReasonInvalidOutput || len(p.Spawns) != 1 {
+		t.Fatalf("got %+v after %d calls", res.Result, len(p.Spawns))
 	}
 }
 
 // --- resume_session and prompt_via ---------------------------------------
 
 func TestResumeSessionSelectsResumeCmd(t *testing.T) {
-	p := &fakeProcess{steps: []step{exited(0, reply("s-7", envelope("completed", "", okSummary)), "")}}
-	req := request(claudeProfile(), newFiles())
+	p := steps(exited(0, reply("s-7", envelope("completed", "", okSummary)), ""))
+	req := request(claudeProfile(), runnertest.NewFiles())
 	req.Agent.ResumeSession = "s-7"
 	res := run(t, p, req)
-	args := p.calls[0].cmd.Args
+	args := p.Spawns[0].Cmd.Args
 	if args[len(args)-1] != "--resume=s-7" || attempts(res) != "ok/resumed" {
 		t.Fatalf("args %q, attempts %q", args, attempts(res))
 	}
@@ -383,12 +384,12 @@ func TestPromptViaArgSubstitutesOncePerArgument(t *testing.T) {
 	prof := claudeProfile()
 	prof.PromptVia = pipeline.PromptViaArg
 	prof.Cmd = []string{"agent", "--prompt={{prompt}}", "{{unknown}}"}
-	p := &fakeProcess{steps: []step{exited(0, reply("s", envelope("completed", "", okSummary)), "")}}
-	req := request(prof, newFiles())
+	p := steps(exited(0, reply("s", envelope("completed", "", okSummary)), ""))
+	req := request(prof, runnertest.NewFiles())
 	req.Agent.Prompt = "use {{schema}} literally"
 	run(t, p, req)
 
-	c := p.calls[0].cmd
+	c := p.Spawns[0].Cmd
 	if toJSON(t, c.Args) != `["agent","--prompt=use {{schema}} literally","{{unknown}}"]` || len(c.Stdin) != 0 {
 		t.Fatalf("args %q stdin %q", c.Args, c.Stdin)
 	}
@@ -396,21 +397,21 @@ func TestPromptViaArgSubstitutesOncePerArgument(t *testing.T) {
 
 // --- start-up failures (§5.1: exit_code also covers "could not be started or prepared")
 
-type failingSchemaFiles struct{ *memFiles }
+type failingSchemaFiles struct{ *runnertest.Files }
 
 func (failingSchemaFiles) WriteSchema([]byte) (string, error) {
 	return "", errors.New("disk full")
 }
 
 func TestUnwritableSchemaFileIsExitCodeAndStartsNothing(t *testing.T) {
-	p := &fakeProcess{}
-	res := run(t, p, request(claudeProfile(), failingSchemaFiles{newFiles()}))
+	p := steps()
+	res := run(t, p, request(claudeProfile(), failingSchemaFiles{runnertest.NewFiles()}))
 
 	if res.Status != engine.StatusError || reason(res) != engine.ReasonExitCode ||
 		res.Message != "cannot write the schema file: disk full" || res.Output != nil {
 		t.Fatalf("got %+v", res.Result)
 	}
-	if len(p.calls) != 0 {
-		t.Errorf("calls = %d, want none", len(p.calls))
+	if len(p.Spawns) != 0 {
+		t.Errorf("calls = %d, want none", len(p.Spawns))
 	}
 }
