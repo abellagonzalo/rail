@@ -163,7 +163,7 @@ func templatedFields(s *pipeline.Stage) []templatedField {
 
 func (c *checker) stage(s *pipeline.Stage, at place) {
 	if f, ok := s.Fields["output_schema"]; ok && s.OutputSchema != nil {
-		sch, err := checkSchema(s.OutputSchema)
+		sch, err := compileSchema(s.OutputSchema)
 		if err != nil {
 			c.failField(f, f.Pos, "invalid-output-schema", "output_schema is not valid JSON Schema (Draft 2020-12): %v", err)
 		}
@@ -366,9 +366,9 @@ func (c *checker) presence(from, to place) presence {
 	return never
 }
 
-// checkSchema compiles an output_schema as Draft 2020-12, which checks it
+// compileSchema compiles an output_schema as Draft 2020-12, which checks it
 // against the metaschema, and returns the compiled schema.
-func checkSchema(schema map[string]any) (*jsonschema.Schema, error) {
+func compileSchema(schema map[string]any) (*jsonschema.Schema, error) {
 	sch, err := jsonx.CompileSchema("output_schema.json", schema)
 	var se *jsonschema.SchemaValidationError
 	if errors.As(err, &se) {
