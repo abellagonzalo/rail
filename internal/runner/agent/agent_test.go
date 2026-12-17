@@ -3,6 +3,8 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
 	"github.com/abellagonzalo/rail/internal/runner/runnertest"
+	"github.com/abellagonzalo/rail/internal/validate/validatetest"
 )
 
 // --- helpers -------------------------------------------------------------
@@ -43,20 +46,43 @@ func envelope(status, message string, output map[string]any) map[string]any {
 	return map[string]any{"status": status, "message": message, "output": output}
 }
 
-// claudeProfile is Appendix B's profile shape, with the prompt on stdin.
-func claudeProfile() *pipeline.AgentProfile {
-	return &pipeline.AgentProfile{
-		Name:             "claude",
-		Cmd:              []string{"claude", "-p", "--json-schema={{schema}}", "--schema-file", "{{schema_file}}"},
-		ResumeCmd:        []string{"claude", "-p", "--json-schema={{schema}}", "--resume={{session_id}}"},
-		PromptVia:        pipeline.PromptViaStdin,
-		ExtractPath:      ".structured_output",
-		SessionIDPath:    ".session_id",
-		ErrorIf:          `.is_error or .subtype != "success"`,
-		ErrorMessagePath: ".result",
-		FatalPatterns:    []pipeline.Field{{Value: "usage limit reached"}},
-		MaxRepairRetries: 1,
+// claudeKeys are claudeProfile's keys, in order, with their YAML values:
+// Appendix B's profile shape, with the prompt on stdin.
+var claudeKeys = [][2]string{
+	{"cmd", `[claude, "-p", "--json-schema={{schema}}", "--schema-file", "{{schema_file}}"]`},
+	{"resume_cmd", `[claude, "-p", "--json-schema={{schema}}", "--resume={{session_id}}"]`},
+	{"prompt_via", "stdin"},
+	{"extract_path", ".structured_output"},
+	{"session_id_path", ".session_id"},
+	{"error_if", `'.is_error or .subtype != "success"'`},
+	{"error_message_path", ".result"},
+	{"fatal_patterns", `["usage limit reached"]`},
+	{"max_repair_retries", "1"},
+}
+
+// claudeProfile is the claude profile built through validate.Validate, so
+// its selectors and patterns are compiled. set is key, YAML value pairs
+// that replace or add keys; an empty value drops the key.
+func claudeProfile(t testing.TB, set ...string) *pipeline.AgentProfile {
+	t.Helper()
+	keys := slices.Clone(claudeKeys)
+	for i := 0; i+1 < len(set); i += 2 {
+		j := slices.IndexFunc(keys, func(kv [2]string) bool { return kv[0] == set[i] })
+		if j < 0 {
+			keys = append(keys, [2]string{set[i], set[i+1]})
+		} else {
+			keys[j][1] = set[i+1]
+		}
 	}
+	var b strings.Builder
+	b.WriteString("version: 1\nname: agent-test\ndefault_agent: claude\nagents:\n  claude:\n")
+	for _, kv := range keys {
+		if kv[1] != "" {
+			fmt.Fprintf(&b, "    %s: %s\n", kv[0], kv[1])
+		}
+	}
+	b.WriteString("stages:\n  - id: implement\n    type: agent\n    prompt: go\n")
+	return validatetest.Pipeline(t, b.String()).Agents["claude"]
 }
 
 var summarySchema = map[string]any{
@@ -122,7 +148,7 @@ func attempts(r engine.StageResult) string {
 func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 	p := steps(exited(0, reply("s-1", envelope("completed", "done", map[string]any{"summary": "it works"})), ""))
 	logs := runnertest.NewFiles()
-	res := run(t, p, request(claudeProfile(), logs))
+	res := run(t, p, request(claudeProfile(t), logs))
 
 	if res.Status != engine.StatusCompleted || res.Message != "done" || res.Reason != nil {
 		t.Fatalf("got %+v", res.Result)
@@ -144,7 +170,7 @@ func TestCompletedEnvelopeBecomesTheResult(t *testing.T) {
 func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
 	p := steps(exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), ""))
 	logs := runnertest.NewFiles()
-	run(t, p, request(claudeProfile(), logs))
+	run(t, p, request(claudeProfile(t), logs))
 
 	c := p.Spawns[0].Cmd
 	// The CLI gets the base envelope schema even though the stage sets an
@@ -163,5 +189,30 @@ func TestCommandSubstitutesPlaceholdersAndSendsThePromptOnStdin(t *testing.T) {
 	}
 	if logs.Logs["0.prompt"] != "Implement issue #11\n" || logs.Logs["0.stdout"] == "" {
 		t.Errorf("logs = %v", logs.Logs)
+	}
+}
+
+// Only validate.Validate makes a runnable profile: a set selector or a
+// pattern without its compiled form is a rail bug, not a stage failure.
+func TestUncompiledProfilePanics(t *testing.T) {
+	for name, edit := range map[string]func(*pipeline.AgentProfile){
+		"selector": func(p *pipeline.AgentProfile) { p.Selectors.ErrorIf = nil },
+		"pattern":  func(p *pipeline.AgentProfile) { p.FatalPatterns[0].Regexp = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			prof := claudeProfile(t)
+			edit(prof)
+			p := steps(exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), ""))
+			defer func() {
+				r := recover()
+				if msg, _ := r.(string); !strings.Contains(msg, "not compiled by validate.Validate") {
+					t.Fatalf("recovered %v, want a not-compiled panic", r)
+				}
+				if len(p.Spawns) != 0 {
+					t.Errorf("started %d attempts before panicking", len(p.Spawns))
+				}
+			}()
+			run(t, p, request(prof, runnertest.NewFiles()))
+		})
 	}
 }

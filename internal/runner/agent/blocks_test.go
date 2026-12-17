@@ -33,7 +33,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestInjectedBlockFollowsThePrompt(t *testing.T) {
-	prof := claudeProfile()
+	prof := claudeProfile(t)
 	prof.InjectSchema = true
 	p := steps(exited(0, reply("s", envelope("completed", "", okSummary)), ""))
 	run(t, p, request(prof, runnertest.NewFiles()))
@@ -41,7 +41,7 @@ func TestInjectedBlockFollowsThePrompt(t *testing.T) {
 }
 
 func TestFreshRepairPromptWithInjection(t *testing.T) {
-	prof := claudeProfile()
+	prof := claudeProfile(t)
 	prof.InjectSchema = true
 	prof.ResumeCmd = nil
 	p := steps(
@@ -60,7 +60,7 @@ func TestFreshRepairPromptWithInjection(t *testing.T) {
 }
 
 func TestResumeRepairPromptWithInjection(t *testing.T) {
-	prof := claudeProfile()
+	prof := claudeProfile(t)
 	prof.InjectSchema = true
 	p := steps(
 		exited(0, reply("s-1", map[string]any{"status": "done"}), ""),
@@ -75,13 +75,13 @@ func TestResumeRepairPromptQuotesTheExtractedPayload(t *testing.T) {
 		exited(0, reply("s-1", map[string]any{"status": "done", "output": map[string]any{"summary": 3}, "extra": "<&>"}), ""),
 		exited(0, reply("s-1", envelope("completed", "", okSummary)), ""),
 	)
-	run(t, p, request(claudeProfile(), runnertest.NewFiles()))
+	run(t, p, request(claudeProfile(t), runnertest.NewFiles()))
 	golden(t, "repair-resume", string(p.Spawns[1].Cmd.Stdin))
 }
 
 func TestRepairBlockCutsTheReplyAt8KiB(t *testing.T) {
 	long := strings.Repeat("é", 5000) // 10000 bytes, two per rune
-	prof := claudeProfile()
+	prof := claudeProfile(t)
 	prof.ResumeCmd = nil
 	p := steps(exited(0, long, ""), exited(0, reply("s", envelope("completed", "", okSummary)), ""))
 	run(t, p, request(prof, runnertest.NewFiles()))

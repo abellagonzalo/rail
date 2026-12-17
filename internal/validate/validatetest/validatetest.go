@@ -1,7 +1,8 @@
 // Package validatetest builds runnable pipelines for tests. A pipeline is
-// runnable only once validate.Validate has compiled its expressions, so
-// tests that run the engine build their pipeline from YAML through here
-// rather than by hand.
+// runnable only once validate.Validate has compiled its expressions and
+// its agent profiles' selectors and patterns, so tests that run the engine
+// or the agent runner build their pipeline from YAML through here rather
+// than by hand.
 package validatetest
 
 import (

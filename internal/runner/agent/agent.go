@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,51 +27,31 @@ type Runner struct {
 // New returns a Runner that starts subprocesses through proc.
 func New(proc runner.Process) *Runner { return &Runner{proc: proc} }
 
-// compiledProfile is an agent profile with its selectors and patterns
-// compiled.
-type compiledProfile struct {
-	*pipeline.AgentProfile
-	extract, session, errorIf, errorMessage *selector.Selector
-	exhausted, fatal                        []*regexp.Regexp
-}
-
-func compile(p *pipeline.AgentProfile) (*compiledProfile, error) {
-	out := &compiledProfile{AgentProfile: p}
+// mustBeCompiled panics unless every selector and pattern p sets has its
+// compiled form: only validate.Validate makes a runnable pipeline, and the
+// runner never compiles from the source strings.
+func mustBeCompiled(p *pipeline.AgentProfile) {
+	missing := func(what string) {
+		panic("rail bug: agent " + p.Name + ": " + what + " is not compiled: the pipeline was not compiled by validate.Validate")
+	}
 	for _, sel := range []struct {
-		src string
-		dst **selector.Selector
+		key, src string
+		compiled *selector.Selector
 	}{
-		{p.ExtractPath, &out.extract},
-		{p.SessionIDPath, &out.session},
-		{p.ErrorIf, &out.errorIf},
-		{p.ErrorMessagePath, &out.errorMessage},
+		{"extract_path", p.ExtractPath, p.Selectors.ExtractPath},
+		{"session_id_path", p.SessionIDPath, p.Selectors.SessionIDPath},
+		{"error_if", p.ErrorIf, p.Selectors.ErrorIf},
+		{"error_message_path", p.ErrorMessagePath, p.Selectors.ErrorMessagePath},
 	} {
-		if sel.src == "" {
-			continue
-		}
-		s, err := selector.Compile(sel.src)
-		if err != nil {
-			return nil, fmt.Errorf("selector %q: %v", sel.src, err)
-		}
-		*sel.dst = s
-	}
-	for _, list := range []struct {
-		kind string
-		src  []pipeline.Field
-		dst  *[]*regexp.Regexp
-	}{
-		{"exhausted pattern", p.ExhaustedPatterns, &out.exhausted},
-		{"fatal pattern", p.FatalPatterns, &out.fatal},
-	} {
-		for _, f := range list.src {
-			re, err := regexp.Compile(f.Value)
-			if err != nil {
-				return nil, fmt.Errorf("%s %q: %v", list.kind, f.Value, err)
-			}
-			*list.dst = append(*list.dst, re)
+		if sel.src != "" && sel.compiled == nil {
+			missing(sel.key)
 		}
 	}
-	return out, nil
+	for _, pt := range append(slices.Clone(p.ExhaustedPatterns), p.FatalPatterns...) {
+		if pt.Regexp == nil {
+			missing(pt.Path)
+		}
+	}
 }
 
 // invocation is what the next attempt runs: resume_cmd resuming the session
@@ -96,12 +77,8 @@ type verdict struct {
 
 // Run implements engine.StageRunner for agent stages.
 func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult {
-	prof, err := compile(req.Agent.Profile)
-	if err != nil {
-		// Unreachable: validation (§9) compiles every selector and fatal
-		// pattern before run_started. Kept as a defensive fallback only.
-		return runner.Failure(engine.ReasonCLIError, "invalid agent profile "+req.Agent.Profile.Name+": "+err.Error())
-	}
+	prof := req.Agent.Profile
+	mustBeCompiled(prof)
 	// The CLI gets the base envelope schema, since agent CLIs reject the
 	// merged schema's root anyOf; the injected and repair blocks show the
 	// merged schema, and rail checks replies against it (§6.2, ADR 0004).
@@ -109,6 +86,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 	cliSchema, promptSchema := compactJSON(base), prettyJSON(runner.MergedSchema(req.OutputSchema))
 	schemaFile := ""
 	if req.Files != nil {
+		var err error
 		if schemaFile, err = req.Files.WriteSchema([]byte(prettyJSON(base) + "\n")); err != nil {
 			return runner.Failure(engine.ReasonExitCode, "cannot write the schema file: "+err.Error())
 		}
@@ -142,9 +120,9 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 
 		parsed, parseErr := jsonx.ParseOne(res.Stdout)
 		parseErr = runner.StdoutJSONError(parseErr)
-		if parseErr == nil && prof.session != nil {
+		if parseErr == nil && prof.Selectors.SessionIDPath != nil {
 			// Background, not ctx: see the selector note above Run.
-			if s, err := prof.session.Run(context.Background(), parsed); err == nil {
+			if s, err := prof.Selectors.SessionIDPath.Run(context.Background(), parsed); err == nil {
 				if str, ok := s.(string); ok {
 					sessionID = &str
 				}
@@ -171,7 +149,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 
 // attempt runs attempt n of inv. The prompt log is written only when the
 // subprocess started, next to the stdout and stderr logs Attempt writes.
-func (r *Runner) attempt(ctx context.Context, prof *compiledProfile, req engine.Request, inv invocation, schema, schemaFile string, n int) runner.Outcome {
+func (r *Runner) attempt(ctx context.Context, prof *pipeline.AgentProfile, req engine.Request, inv invocation, schema, schemaFile string, n int) runner.Outcome {
 	args := prof.Cmd
 	if inv.sessionID != "" {
 		args = prof.ResumeCmd
@@ -210,27 +188,29 @@ func substitute(args []string, values map[string]string) []string {
 }
 
 // check applies checks 2–7 of §6.3 to an attempt that was not stopped.
-func check(prof *compiledProfile, res runner.ProcResult, parsed any, parseErr error, outputSchema map[string]any) verdict {
+func check(prof *pipeline.AgentProfile, res runner.ProcResult, parsed any, parseErr error, outputSchema map[string]any) verdict {
 	// Background, not ctx: see the selector note above Run.
-	errorIf := parseErr == nil && prof.errorIf != nil && prof.errorIf.Truth(context.Background(), parsed)
+	errorIf := parseErr == nil && prof.Selectors.ErrorIf != nil && prof.Selectors.ErrorIf.Truth(context.Background(), parsed)
 	exitFailed := res.ExitCode == nil || *res.ExitCode != 0
 
 	// 2. Exhausted, then fatal patterns: stderr always, stdout only when the
 	// run failed. An exhausted pattern keeps the CLI's own words, which say
 	// when the usage resets.
-	for _, re := range prof.exhausted {
+	for _, pt := range prof.ExhaustedPatterns {
+		re := pt.Regexp
 		switch {
 		case re.Match(res.Stderr):
 			return verdict{reason: engine.ReasonUsageExhausted, message: matchedLine(re, res.Stderr)}
 		case (exitFailed || errorIf) && re.Match(res.Stdout):
 			msg := matchedLine(re, res.Stdout)
-			if parseErr == nil && prof.errorMessage != nil {
+			if parseErr == nil && prof.Selectors.ErrorMessagePath != nil {
 				msg = cliErrorMessage(prof, parsed, res.Stderr)
 			}
 			return verdict{reason: engine.ReasonUsageExhausted, message: msg}
 		}
 	}
-	for _, re := range prof.fatal {
+	for _, pt := range prof.FatalPatterns {
+		re := pt.Regexp
 		if re.Match(res.Stderr) || ((exitFailed || errorIf) && re.Match(res.Stdout)) {
 			return verdict{reason: engine.ReasonFatalPattern, message: fmt.Sprintf("fatal pattern %q matched", re.String())}
 		}
@@ -251,14 +231,14 @@ func check(prof *compiledProfile, res runner.ProcResult, parsed any, parseErr er
 		return invalid(parseErr.Error(), string(res.Stdout))
 	}
 	payload := parsed
-	if prof.extract != nil {
+	if prof.Selectors.ExtractPath != nil {
 		// Background, not ctx: see the selector note above Run.
-		p, err := prof.extract.Run(context.Background(), parsed)
+		p, err := prof.Selectors.ExtractPath.Run(context.Background(), parsed)
 		if err != nil {
 			return invalid(err.Error(), string(res.Stdout))
 		}
 		if p == nil {
-			return invalid(prof.extract.String()+": null result", string(res.Stdout))
+			return invalid(prof.Selectors.ExtractPath.String()+": null result", string(res.Stdout))
 		}
 		payload = p
 	}
@@ -289,10 +269,10 @@ func matchedLine(re *regexp.Regexp, b []byte) string {
 
 // cliErrorMessage is error_message_path's result, or the first line of
 // stderr when that is unset or fails (§6.3).
-func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
-	if prof.errorMessage != nil {
+func cliErrorMessage(prof *pipeline.AgentProfile, parsed any, stderr []byte) string {
+	if prof.Selectors.ErrorMessagePath != nil {
 		// Background, not ctx: see the selector note above Run.
-		if v, err := prof.errorMessage.Run(context.Background(), parsed); err == nil {
+		if v, err := prof.Selectors.ErrorMessagePath.Run(context.Background(), parsed); err == nil {
 			if s, ok := v.(string); ok {
 				return s
 			}
@@ -308,7 +288,7 @@ func cliErrorMessage(prof *compiledProfile, parsed any, stderr []byte) string {
 // injected block when injection is on). With injection on, only a resumed
 // session gets the schema lines after the repair block; a fresh prompt
 // already has them in its injected block.
-func repair(prof *compiledProfile, prompt, pretty string, sessionID *string, v verdict) invocation {
+func repair(prof *pipeline.AgentProfile, prompt, pretty string, sessionID *string, v verdict) invocation {
 	block := RepairBlock(v.errText, v.invalidText)
 	if sessionID != nil && prof.ResumeCmd != nil {
 		resumePrompt := strings.TrimPrefix(block, blockRule)

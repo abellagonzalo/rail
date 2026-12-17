@@ -688,10 +688,10 @@ func (d *decoder) profile(n *yaml.Node, path, name string) *AgentProfile {
 		}
 	}
 	if v, ok := m["exhausted_patterns"]; ok {
-		p.ExhaustedPatterns = d.stringFields(v, join(path, "exhausted_patterns"), "exhausted_patterns")
+		p.ExhaustedPatterns = patterns(d.stringFields(v, join(path, "exhausted_patterns"), "exhausted_patterns"))
 	}
 	if v, ok := m["fatal_patterns"]; ok {
-		p.FatalPatterns = d.stringFields(v, join(path, "fatal_patterns"), "fatal_patterns")
+		p.FatalPatterns = patterns(d.stringFields(v, join(path, "fatal_patterns"), "fatal_patterns"))
 	}
 	if v, ok := m["max_repair_retries"]; ok {
 		i, err := strconv.Atoi(v.Value)
@@ -775,6 +775,18 @@ func (d *decoder) stringFields(n *yaml.Node, path, key string) []Field {
 			return nil
 		}
 		out = append(out, d.field(item, ipath))
+	}
+	return out
+}
+
+// patterns are fs as patterns not yet compiled; nil when fs is.
+func patterns(fs []Field) []Pattern {
+	if fs == nil {
+		return nil
+	}
+	out := make([]Pattern, len(fs))
+	for i, f := range fs {
+		out[i] = Pattern{Field: f}
 	}
 	return out
 }
