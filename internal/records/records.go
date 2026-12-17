@@ -60,6 +60,28 @@ type StageRecord struct {
 	Iterations []IterationRecord `json:"iterations"`
 }
 
+// LoopOutput is a loop's result output (§5.4): its iterations,
+// completed count and loop exit. It is a map, not a struct, so that it
+// reads the same in the expression context, in a hook's trigger and in a
+// state.json decoded from disk.
+func LoopOutput(iterations, completedCount int, exit string) map[string]any {
+	return map[string]any{"iterations": iterations, "completed_count": completedCount, "exit": exit}
+}
+
+// LoopExit is the loop exit of a loop's stage record; false for any
+// other stage, or a loop that has no result yet.
+func (s StageRecord) LoopExit() (string, bool) {
+	if s.Iterations == nil || s.Result == nil {
+		return "", false
+	}
+	out, ok := s.Result.Output.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	exit, ok := out["exit"].(string)
+	return exit, ok
+}
+
 // IterationRecord is one iteration of the loop in state.json.
 type IterationRecord struct {
 	Iteration  int           `json:"iteration"`
