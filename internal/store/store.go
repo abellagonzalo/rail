@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/abellagonzalo/rail/internal/engine"
@@ -41,6 +43,24 @@ func StateFile(stateDir, runID string) string {
 }
 
 const stateFileName = "state.json"
+
+// ErrUnknownRun is returned by ReadState when the run id names no run: it
+// is not a single path element, or the run has no state.json (§2.4).
+var ErrUnknownRun = errors.New("unknown run id")
+
+// ReadState reads a run's state.json as stored. A run id that is not a
+// single path element, or a missing file, is ErrUnknownRun; any other
+// failure is an *fs.PathError carrying the file and the cause.
+func ReadState(stateDir, runID string) ([]byte, error) {
+	if runID == "" || runID == "." || runID == ".." || strings.ContainsRune(runID, filepath.Separator) {
+		return nil, ErrUnknownRun
+	}
+	b, err := os.ReadFile(StateFile(stateDir, runID))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrUnknownRun
+	}
+	return b, err
+}
 
 // Store is one run's directory, <state-dir>/runs/<run_id>/.
 type Store struct {
