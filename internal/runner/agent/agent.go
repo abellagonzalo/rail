@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
@@ -79,6 +81,7 @@ type verdict struct {
 func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult {
 	prof := req.Agent.Profile
 	mustBeCompiled(prof)
+	outputSchema := runner.OutputSchema(req)
 	// The CLI gets the base envelope schema, since agent CLIs reject the
 	// merged schema's root anyOf; the injected and repair blocks show the
 	// merged schema, and rail checks replies against it (§6.2, ADR 0004).
@@ -128,7 +131,7 @@ func (r *Runner) Run(ctx context.Context, req engine.Request) engine.StageResult
 				}
 			}
 		}
-		v := check(prof, res, parsed, parseErr, req.OutputSchema)
+		v := check(prof, res, parsed, parseErr, outputSchema)
 		if v.reason == "" {
 			out.Result = runner.EnvelopeResult(v.env).Result
 			out.SessionID = sessionID
@@ -188,7 +191,7 @@ func substitute(args []string, values map[string]string) []string {
 }
 
 // check applies checks 2–7 of §6.3 to an attempt that was not stopped.
-func check(prof *pipeline.AgentProfile, res runner.ProcResult, parsed any, parseErr error, outputSchema map[string]any) verdict {
+func check(prof *pipeline.AgentProfile, res runner.ProcResult, parsed any, parseErr error, outputSchema *jsonschema.Schema) verdict {
 	// Background, not ctx: see the selector note above Run.
 	errorIf := parseErr == nil && prof.Selectors.ErrorIf != nil && prof.Selectors.ErrorIf.Truth(context.Background(), parsed)
 	exitFailed := res.ExitCode == nil || *res.ExitCode != 0
@@ -242,10 +245,7 @@ func check(prof *pipeline.AgentProfile, res runner.ProcResult, parsed any, parse
 		}
 		payload = p
 	}
-	env, problems, err := runner.CheckEnvelope(payload, outputSchema)
-	if err != nil {
-		problems = []string{err.Error()}
-	}
+	env, problems := runner.CheckEnvelope(payload, outputSchema)
 	if len(problems) > 0 {
 		if len(problems) > 10 {
 			problems = problems[:10]

@@ -400,14 +400,15 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		return StageResult{Result: records.Result{Status: StatusCompleted, Message: msg}}, true
 	}
 	req := Request{
-		StageID:      st.ID,
-		Iteration:    sc.iteration,
-		Timeout:      st.Timeout,
-		ParseJSON:    st.ParseJSON,
-		Envelope:     st.Envelope,
-		OutputSchema: st.OutputSchema,
-		Files:        r.store.StageFiles(sc.iteration, st.ID),
-		Force:        r.force,
+		StageID:              st.ID,
+		Iteration:            sc.iteration,
+		Timeout:              st.Timeout,
+		ParseJSON:            st.ParseJSON,
+		Envelope:             st.Envelope,
+		OutputSchema:         st.OutputSchema,
+		CompiledOutputSchema: st.Compiled.OutputSchema,
+		Files:                r.store.StageFiles(sc.iteration, st.ID),
+		Force:                r.force,
 	}
 	var err error
 	envLayers := []map[string]string{nil}

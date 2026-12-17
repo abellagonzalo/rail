@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/runner/runnertest"
 	"github.com/abellagonzalo/rail/internal/runner/shell"
 )
@@ -14,7 +15,13 @@ func runEnvelope(t *testing.T, p *runnertest.Process, schema map[string]any) eng
 	t.Helper()
 	req := request("", runnertest.NewFiles())
 	req.Envelope = true
-	req.OutputSchema = schema
+	if schema != nil {
+		sch, err := jsonx.CompileSchema("output_schema.json", schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.OutputSchema, req.CompiledOutputSchema = schema, sch
+	}
 	return shell.New(p).Run(context.Background(), req)
 }
 
@@ -55,4 +62,19 @@ func TestEnvelopeNonZeroExitIgnoresStdout(t *testing.T) {
 	if res.Status != "error" || reason(res) != "exit_code" || res.Output != nil || res.Message != "exit code 2: bad" {
 		t.Errorf("result = %+v reason=%s", res, reason(res))
 	}
+}
+
+// An envelope stage whose output_schema has no compiled form is a rail
+// bug: the runner panics rather than compile it at run time.
+func TestUncompiledOutputSchemaPanics(t *testing.T) {
+	req := request("", runnertest.NewFiles())
+	req.Envelope = true
+	req.OutputSchema = map[string]any{"type": "object"}
+	defer func() {
+		r := recover()
+		if msg, _ := r.(string); !strings.Contains(msg, "output_schema is not compiled: the pipeline was not compiled by validate.Validate") {
+			t.Fatalf("recovered %v, want a not-compiled panic", r)
+		}
+	}()
+	shell.New(steps(exited(0, `{"status":"completed","message":"","output":{}}`, ""))).Run(context.Background(), req)
 }

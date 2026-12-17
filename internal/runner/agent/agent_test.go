@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/abellagonzalo/rail/internal/engine"
+	"github.com/abellagonzalo/rail/internal/jsonx"
 	"github.com/abellagonzalo/rail/internal/pipeline"
 	"github.com/abellagonzalo/rail/internal/runner/agent"
 	"github.com/abellagonzalo/rail/internal/runner/runnertest"
@@ -94,10 +97,18 @@ var summarySchema = map[string]any{
 	"required":   []any{"summary"},
 }
 
+var compiledSummarySchema = func() *jsonschema.Schema {
+	sch, err := jsonx.CompileSchema("output_schema.json", summarySchema)
+	if err != nil {
+		panic(err)
+	}
+	return sch
+}()
+
 func request(prof *pipeline.AgentProfile, files engine.StageFiles) engine.Request {
 	return engine.Request{StageID: "implement", Cwd: "/work", Env: []string{"A=1"}, Timeout: time.Minute,
 		Agent:        &engine.AgentRequest{Profile: prof, Prompt: "Implement issue #11\n"},
-		OutputSchema: summarySchema, Files: files}
+		OutputSchema: summarySchema, CompiledOutputSchema: compiledSummarySchema, Files: files}
 }
 
 func run(t *testing.T, p *runnertest.Process, req engine.Request) engine.StageResult {
@@ -218,4 +229,22 @@ func TestUncompiledProfilePanics(t *testing.T) {
 			run(t, p, request(prof, runnertest.NewFiles()))
 		})
 	}
+}
+
+// A request whose output_schema has no compiled form is a rail bug too:
+// the runner panics before starting an attempt, rather than compile it.
+func TestUncompiledOutputSchemaPanics(t *testing.T) {
+	req := request(claudeProfile(t), runnertest.NewFiles())
+	req.CompiledOutputSchema = nil
+	p := steps(exited(0, reply("s-1", envelope("completed", "", map[string]any{"summary": "x"})), ""))
+	defer func() {
+		r := recover()
+		if msg, _ := r.(string); !strings.Contains(msg, "stage implement: output_schema is not compiled: the pipeline was not compiled by validate.Validate") {
+			t.Fatalf("recovered %v, want a not-compiled panic", r)
+		}
+		if len(p.Spawns) != 0 {
+			t.Errorf("started %d attempts before panicking", len(p.Spawns))
+		}
+	}()
+	run(t, p, req)
 }
