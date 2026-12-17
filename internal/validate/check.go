@@ -175,10 +175,10 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 	}
 
 	// Guard form (a): the stage's own `if` guards all of its templates.
-	var guards []string
+	var ifGuards []string
 	if f, ok := s.Fields["if"]; ok && !strings.Contains(s.If, "${{") {
 		if a := c.compile(s.If, f, 0, "if"); a != nil {
-			guards = a.TopGuards
+			ifGuards = a.TopGuards
 			c.refs(a, f, 0, s.If, at, nil)
 		}
 	}
@@ -190,7 +190,7 @@ func (c *checker) stage(s *pipeline.Stage, at place) {
 		}
 		for _, t := range tmpls {
 			if a := c.compile(t.Expr, f, t.Offset, "${{ }}"); a != nil {
-				c.refs(a, f, t.Offset, t.Expr, at, guards)
+				c.refs(a, f, t.Offset, t.Expr, at, ifGuards)
 			}
 		}
 	}
@@ -222,9 +222,8 @@ func runeOffset(src string, i int) int {
 }
 
 // refs checks an expression's references (§9.3) and stage reads (§9.4).
-// guards are the stage ids guarded by the stage's own `if`.
-
-func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, at place, guards []string) {
+// ifGuards are the stage ids guarded by the stage's own `if`.
+func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, at place, ifGuards []string) {
 	posOf := func(col int) pipeline.Pos { return f.At(off + runeOffset(src, col-1)) }
 	for _, t := range a.Tests {
 		if !t.Literal {
@@ -268,7 +267,7 @@ func (c *checker) refs(a *expr.Analysis, f pipeline.Field, off int, src string, 
 			}
 			keyOK("trigger", triggerKeys)
 		case "stages":
-			c.stageRead(r, at, append(append([]string(nil), guards...), r.Guards...), fail)
+			c.stageRead(r, at, ifGuards, fail)
 		default: // $env included: it would bypass every check
 			fail("unknown-root", "unknown root %q (allowed: inputs, env, run, loop, stages, trigger)", r.Root)
 		}
@@ -288,7 +287,10 @@ func needsLiteral(prefix, what string) string {
 	return prefix + "[...] needs a string literal " + what
 }
 
-func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(code, format string, args ...any)) {
+// stageRead checks one read of stages. ifGuards are the stage ids guarded
+// by the stage's own `if` (form (a) applied to a template); r.Guards are
+// those guarding the read inside its own expression.
+func (c *checker) stageRead(r expr.Ref, at place, ifGuards []string, fail func(code, format string, args ...any)) {
 	if dynamicAt(r, 0) {
 		fail("dynamic-stage-index", "%s", needsLiteral("stages", "stage id"))
 		return
@@ -312,10 +314,12 @@ func (c *checker) stageRead(r expr.Ref, at place, guards []string, fail func(cod
 	case never:
 		fail("stage-never-present", "stages.%s is never present here", id)
 	case maybe:
-		// A guard that names no stage is already an invalid-guard; the
-		// read it was meant to protect is not reported again.
-		guardNamesNoStage := slices.ContainsFunc(guards, func(g string) bool { _, ok := c.places[g]; return !ok })
-		if !slices.Contains(guards, id) && !guardNamesNoStage {
+		// A guard in the read's own expression that names no stage is
+		// already an invalid-guard; the read it was meant to protect is
+		// not reported again. A stage's templates are still checked when
+		// its `if` holds such a guard (§9.5).
+		guardNamesNoStage := slices.ContainsFunc(r.Guards, func(g string) bool { _, ok := c.places[g]; return !ok })
+		if !slices.Contains(ifGuards, id) && !slices.Contains(r.Guards, id) && !guardNamesNoStage {
 			fail("unguarded-maybe-present", "stages.%s may not have run here; guard the read with %q in stages", id, id)
 		}
 	}

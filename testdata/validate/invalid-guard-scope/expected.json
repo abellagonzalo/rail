@@ -1,0 +1,85 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 20,
+      "column": 16,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[0].if",
+      "message": "\"typo\" in stages names no stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 21,
+      "column": 25,
+      "code": "unguarded-maybe-present",
+      "path": "stages[0].on_error.stages[0].run",
+      "message": "stages.x may not have run here; guard the read with \"x\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 21,
+      "column": 48,
+      "code": "unguarded-maybe-present",
+      "path": "stages[0].on_error.stages[0].run",
+      "message": "stages.y may not have run here; guard the read with \"y\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 24,
+      "column": 16,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[1].if",
+      "message": "the left side of in stages must be a string literal naming a stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 25,
+      "column": 25,
+      "code": "unguarded-maybe-present",
+      "path": "stages[0].on_error.stages[1].run",
+      "message": "stages.x may not have run here; guard the read with \"x\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 25,
+      "column": 48,
+      "code": "unguarded-maybe-present",
+      "path": "stages[0].on_error.stages[1].run",
+      "message": "stages.y may not have run here; guard the read with \"y\" in stages"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 28,
+      "column": 25,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[2].run",
+      "message": "\"typo\" in stages names no stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 31,
+      "column": 25,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[3].run",
+      "message": "the left side of in stages must be a string literal naming a stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 34,
+      "column": 26,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[4].run",
+      "message": "\"typo\" in stages names no stage"
+    },
+    {
+      "file": "pipeline.yaml",
+      "line": 37,
+      "column": 26,
+      "code": "invalid-guard",
+      "path": "stages[0].on_error.stages[5].run",
+      "message": "the left side of in stages must be a string literal naming a stage"
+    }
+  ]
+}
