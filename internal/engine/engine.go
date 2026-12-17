@@ -1,5 +1,6 @@
 // Package engine runs a pipeline (spec §4–5). It talks to the outside world
-// only through its ports: StageRunner, Store and Clock.
+// only through its ports: StageRunner, RunDirs (whose run directories are
+// Stores) and Clock.
 package engine
 
 import (
@@ -29,8 +30,9 @@ type Config struct {
 // Ports are the engine's collaborators.
 type Ports struct {
 	Runner StageRunner
-	Store  Store
-	Clock  Clock
+	// RunDirs makes the run's directory, whose Store the run writes to.
+	RunDirs RunDirs
+	Clock   Clock
 	// Interrupts delivers the name of each SIGINT, SIGTERM or SIGHUP rail
 	// receives (§5.7), e.g. "SIGINT". May be nil.
 	Interrupts <-chan string
@@ -40,9 +42,6 @@ type Ports struct {
 type Outcome struct {
 	Status   string
 	ExitCode int
-	// NotStarted is set when an interrupt was received before run_started
-	// (§5.7): the engine wrote no state, emitted no event and ran nothing.
-	NotStarted bool
 }
 
 var exitCodes = map[string]int{
@@ -74,6 +73,7 @@ const (
 type run struct {
 	cfg     Config
 	ports   Ports
+	store   Store // the run directory's
 	state   State
 	seq     int
 	context map[string]any // what expressions read (§4.1)
@@ -120,18 +120,47 @@ const (
 	endWorkStopped                // an interrupt (§5.7) or a store error (§5.8) stopped the work
 )
 
-// Run executes the pipeline: its top-level stages, then its hooks (§5).
+// Run starts the run, then executes the pipeline: its top-level stages,
+// then its hooks (§5).
 //
-// An interrupt already received when Run is called ends it before its
-// first state write, with Outcome.NotStarted set (§5.7).
+// Starting the run is one place for the rule of §5.7, "an interrupt before
+// run_started leaves no run directory". In order:
+//   - an interrupt already received: exit 130, creating nothing;
+//   - the run directory cannot be created: exit 1, or 130 if an interrupt
+//     was received by then;
+//   - an interrupt received once it was created: remove it and exit 130,
+//     even if the removal fails;
+//   - otherwise run_started is written and the run goes on.
+//
+// RunDirs reports its own failures; Run only decides the exit code. The
+// run directory is closed when Run returns, also on a panic.
 //
 // A store error does not end Run early: it stops the work, lets the
 // finally hooks run and fails the run (§5.8).
 func Run(ctx context.Context, cfg Config, ports Ports) Outcome {
 	if interruptPending(ports.Interrupts) {
-		return Outcome{Status: RunInterrupted, ExitCode: ExitCode(RunInterrupted), NotStarted: true}
+		return outcome(RunInterrupted)
 	}
-	r := &run{cfg: cfg, ports: ports, stages: map[string]any{}, force: make(chan struct{})}
+	dir, err := ports.RunDirs.Create(cfg.RunID)
+	if err != nil {
+		if interruptPending(ports.Interrupts) {
+			return outcome(RunInterrupted)
+		}
+		return outcome(RunFailed)
+	}
+	defer dir.Close()
+	if interruptPending(ports.Interrupts) {
+		_ = dir.Remove() // a failed removal keeps the directory; still 130
+		return outcome(RunInterrupted)
+	}
+	return runPipeline(ctx, cfg, ports, dir)
+}
+
+func outcome(status string) Outcome { return Outcome{Status: status, ExitCode: ExitCode(status)} }
+
+// runPipeline writes run_started to store and runs the pipeline.
+func runPipeline(ctx context.Context, cfg Config, ports Ports, store Store) Outcome {
+	r := &run{cfg: cfg, ports: ports, store: store, stages: map[string]any{}, force: make(chan struct{})}
 	r.interruptCtx, r.cancelInterrupt = context.WithCancel(context.Background())
 	defer r.cancelInterrupt()
 	inputs := cfg.Inputs
@@ -384,7 +413,7 @@ func (r *run) execute(ctx context.Context, st pipeline.Stage, sc placement) (res
 		ParseJSON:    st.ParseJSON,
 		Envelope:     st.Envelope,
 		OutputSchema: st.OutputSchema,
-		Files:        r.ports.Store.StageFiles(sc.iteration, st.ID),
+		Files:        r.store.StageFiles(sc.iteration, st.ID),
 		Force:        r.force,
 	}
 	var err error

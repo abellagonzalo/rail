@@ -12,5 +12,5 @@ On the first SIGINT, SIGTERM or SIGHUP, rail stops the running stage (SIGTERM to
 ## Consequences
 
 - Every subprocess runs in its own process group, so a terminal Ctrl-C reaches only rail, which decides what each child receives. A child that escapes with `setsid` is not tracked.
-- Exit-code precedence is 130 > 1 > 3 > 0.
+- Exit-code precedence is 130 > 1 > 3 > 0. Amended later: 130 also beats 2, so a failure before the run starts (a usage, validation or input error) with an interrupt received exits 130, since a person stopped rail whatever else went wrong.
 - `trigger` is never available in `finally` (only in `on_error` / `on_needs_human`), so `finally` branches on `run.status == "interrupted"` (and, in the pipeline's `finally`, on `run.status` / `run.message` for the outcome).

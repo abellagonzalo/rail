@@ -22,6 +22,22 @@ type Store interface {
 	StageFiles(iteration int, stageID string) StageFiles
 }
 
+// RunDirs makes run directories (§8.1).
+type RunDirs interface {
+	// Create makes the run directory for runID and returns it.
+	Create(runID string) (RunDir, error)
+}
+
+// RunDir is one run's directory: the Store the run writes to, which can
+// also be removed (a run interrupted before run_started, §5.7) and closed.
+type RunDir interface {
+	Store
+	// Remove deletes the directory of a run that did not start (§5.7).
+	Remove() error
+	// Close releases the directory. It may be called after Remove.
+	Close() error
+}
+
 // StageFiles receives the files one stage leaves in the run directory.
 type StageFiles interface {
 	// WriteLog stores one log stream ("prompt", "stdout" or "stderr") of

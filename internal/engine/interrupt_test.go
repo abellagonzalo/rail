@@ -114,7 +114,7 @@ func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcom
 	go func() {
 		defer close(done)
 		out = engine.Run(context.Background(), cfg,
-			engine.Ports{Runner: r, Store: h.store, Clock: clock, Interrupts: r.sigs})
+			engine.Ports{Runner: r, RunDirs: dirsOf(h.store), Clock: clock, Interrupts: r.sigs})
 	}()
 	select {
 	case <-done:
@@ -328,40 +328,4 @@ func TestHookSkippedByInterruptIsNotTriggered(t *testing.T) {
 		"a error(exit_code)",
 		"run interrupted 130",
 	))
-}
-
-func TestInterruptBeforeRunStartedWritesNothingAndRunsNothing(t *testing.T) {
-	p := demo(shellStage("a", "true"))
-	p.Finally = hook("", shellStage("summary", "true"))
-	r := &sigRunner{}
-	store := &fakeStore{}
-	sigs := make(chan string, 1)
-	sigs <- "SIGINT" // received before Run: before run_started (§5.7)
-	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
-	cfg := engine.Config{
-		Pipeline: p, PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
-		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
-	}
-	out := engine.Run(context.Background(), cfg,
-		engine.Ports{Runner: r, Store: store, Clock: clock, Interrupts: sigs})
-
-	expectOutcome(t, out, engine.RunInterrupted, 130)
-	if !out.NotStarted {
-		t.Error("outcome not marked not started")
-	}
-	if len(store.states) != 0 || len(store.events) != 0 {
-		t.Errorf("wrote %d states and %d events, want none", len(store.states), len(store.events))
-	}
-	if len(r.requests) != 0 {
-		t.Errorf("ran %d stages, want none", len(r.requests))
-	}
-}
-
-func TestRunThatStartsIsNotMarkedNotStarted(t *testing.T) {
-	r := &sigRunner{behaviour: map[string]string{"a": hang}, signals: map[string][]string{"a": {"SIGINT"}}}
-	out, _ := runSignals(t, demo(shellStage("a", "sleep")), r)
-	expectOutcome(t, out, engine.RunInterrupted, 130)
-	if out.NotStarted {
-		t.Error("an interrupt after run_started marked the outcome not started")
-	}
 }

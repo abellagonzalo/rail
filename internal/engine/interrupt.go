@@ -4,9 +4,9 @@ import "sync"
 
 // Interrupts (§5.7, ADR 0003).
 
-// interruptPending reports whether an interrupt was received before the
-// run starts. This is the one decision point of §5.7: an interrupt
-// received before it means no run_started, one after it is handled by
+// interruptPending reports whether an interrupt was received, consuming
+// it. Run polls it while the run starts (§5.7): an interrupt received
+// before run_started means no run directory, one after it is handled by
 // watchInterrupts.
 func interruptPending(interrupts <-chan string) bool {
 	select {
