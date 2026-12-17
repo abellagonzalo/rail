@@ -127,7 +127,7 @@ func (s *Store) saveState(st records.State) error {
 }
 
 // AppendEvent appends one line to events.jsonl. An error is its bare cause.
-func (s *Store) AppendEvent(e records.Event) error {
+func (s *Store) AppendEvent(e records.Entry) error {
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err

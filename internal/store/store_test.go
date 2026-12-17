@@ -84,9 +84,8 @@ func TestRunDirectoryLifecycle(t *testing.T) {
 	if err := s.SaveState(st); err != nil {
 		t.Fatal(err)
 	}
-	for i, typ := range []string{"run_started", "run_finished"} {
-		e := records.Event{Seq: i + 1, TS: time.Date(2026, 12, 12, 14, 30, 5, 0, time.UTC), Type: typ,
-			Fields: []records.Field{{Key: "x", Value: i}}}
+	for i, ev := range []records.Event{records.InterruptReceived{Signal: "SIGINT", Count: 1}, records.RunFinished{Status: "interrupted", ExitCode: 130, DurationMS: 5}} {
+		e := records.Entry{Seq: i + 1, TS: time.Date(2026, 12, 12, 14, 30, 5, 0, time.UTC), Event: ev}
 		if err := s.AppendEvent(e); err != nil {
 			t.Fatal(err)
 		}
@@ -118,8 +117,8 @@ func TestRunDirectoryLifecycle(t *testing.T) {
 		t.Errorf("state.json = %s", state)
 	}
 	events := read(t, filepath.Join(runDir, "events.jsonl"))
-	wantEvents := `{"seq":1,"ts":"2026-12-12T14:30:05.000Z","type":"run_started","x":0}
-{"seq":2,"ts":"2026-12-12T14:30:05.000Z","type":"run_finished","x":1}
+	wantEvents := `{"seq":1,"ts":"2026-12-12T14:30:05.000Z","type":"interrupt_received","signal":"SIGINT","count":1}
+{"seq":2,"ts":"2026-12-12T14:30:05.000Z","type":"run_finished","status":"interrupted","exit_code":130,"duration_ms":5}
 `
 	if events != wantEvents {
 		t.Errorf("events.jsonl = %s", events)
@@ -153,7 +152,7 @@ func TestWriteErrorsAreTheBareCause(t *testing.T) {
 		t.Errorf("SaveState = %v, want the cause without a path", err)
 	}
 	s.Close()
-	err = s.AppendEvent(records.Event{Type: "run_started"})
+	err = s.AppendEvent(records.Entry{Event: records.RunStarted{}})
 	if err == nil || strings.Contains(err.Error(), stateDir) {
 		t.Errorf("AppendEvent = %v, want the cause without a path", err)
 	}

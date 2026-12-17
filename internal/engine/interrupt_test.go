@@ -100,8 +100,8 @@ func runSignals(t *testing.T, p *pipeline.Pipeline, r *sigRunner) (engine.Outcom
 	t.Helper()
 	r.sigs = make(chan string, 8)
 	r.received = make(chan struct{}, 8)
-	h := harness{store: &fakeStore{onEvent: func(e records.Event) {
-		if e.Type == records.EventInterruptReceived {
+	h := harness{store: &fakeStore{onEvent: func(e records.Entry) {
+		if e.Event.Type() == records.EventInterruptReceived {
 			r.received <- struct{}{}
 		}
 	}}}

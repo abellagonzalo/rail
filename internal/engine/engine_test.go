@@ -40,8 +40,8 @@ func (r *fakeRunner) Run(_ context.Context, req engine.Request) engine.StageResu
 // store writes, so later mutation by the engine cannot alter a snapshot.
 type fakeStore struct {
 	states  []string
-	events  []records.Event
-	onEvent func(records.Event) // optional
+	events  []records.Entry
+	onEvent func(records.Entry) // optional
 }
 
 func (s *fakeStore) SaveState(st records.State) error {
@@ -53,7 +53,7 @@ func (s *fakeStore) SaveState(st records.State) error {
 	return nil
 }
 
-func (s *fakeStore) AppendEvent(e records.Event) error {
+func (s *fakeStore) AppendEvent(e records.Entry) error {
 	s.events = append(s.events, e)
 	if s.onEvent != nil {
 		s.onEvent(e)
@@ -168,7 +168,7 @@ func run(t *testing.T, stages []pipeline.Stage, results map[string]engine.StageR
 	return out, h
 }
 
-func eventLines(t *testing.T, events []records.Event) string {
+func eventLines(t *testing.T, events []records.Entry) string {
 	t.Helper()
 	var sb strings.Builder
 	for _, e := range events {
@@ -260,7 +260,7 @@ func TestErrorStopsLaterStagesAndFailsRun(t *testing.T) {
 
 	var types []string
 	for _, e := range h.store.events {
-		types = append(types, e.Type)
+		types = append(types, e.Event.Type())
 	}
 	assertEqual(t, "event types", strings.Join(types, ","),
 		"run_started,stage_started,stage_finished,stage_started,stage_finished,run_finished")

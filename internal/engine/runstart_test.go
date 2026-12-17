@@ -109,7 +109,7 @@ func TestRunThatStartsIsClosedNotRemoved(t *testing.T) {
 	if dirs.removed != 0 || dirs.closed != 1 {
 		t.Errorf("removed %d and closed %d times, want 0 and 1", dirs.removed, dirs.closed)
 	}
-	if len(store.events) == 0 || store.events[0].Type != records.EventRunStarted {
+	if len(store.events) == 0 || store.events[0].Event.Type() != records.EventRunStarted {
 		t.Errorf("first event = %v, want run_started", store.events)
 	}
 }

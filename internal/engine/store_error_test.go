@@ -16,7 +16,7 @@ import (
 type flakyStore struct {
 	*fakeStore
 	n     int
-	fails func(n int, e *records.Event) bool // e is nil for a state write
+	fails func(n int, e *records.Entry) bool // e is nil for a state write
 }
 
 var errDiskFull = errors.New("disk full")
@@ -29,7 +29,7 @@ func (s *flakyStore) SaveState(st records.State) error {
 	return s.fakeStore.SaveState(st)
 }
 
-func (s *flakyStore) AppendEvent(e records.Event) error {
+func (s *flakyStore) AppendEvent(e records.Entry) error {
 	s.n++
 	if s.fails(s.n, &e) {
 		return errDiskFull
@@ -38,18 +38,32 @@ func (s *flakyStore) AppendEvent(e records.Event) error {
 }
 
 // failEvent fails the event of type typ for stageID ("" for any).
-func failEvent(typ, stageID string) func(int, *records.Event) bool {
-	return func(_ int, e *records.Event) bool {
-		if e == nil || e.Type != typ {
+func failEvent(typ, stageID string) func(int, *records.Entry) bool {
+	return func(_ int, e *records.Entry) bool {
+		if e == nil || e.Event.Type() != typ {
 			return false
 		}
-		id, _ := e.Get("stage_id")
-		return stageID == "" || id == stageID
+		return stageID == "" || stageIDOf(e.Event) == stageID
 	}
 }
 
+// stageIDOf is the stage_id of a stage event, "" for any other event.
+func stageIDOf(e records.Event) string {
+	switch e := e.(type) {
+	case records.StageStarted:
+		return e.StageID
+	case records.StageAttempt:
+		return e.StageID
+	case records.StageStop:
+		return e.StageID
+	case records.StageFinished:
+		return e.StageID
+	}
+	return ""
+}
+
 // runFlaky runs p with a store that fails the writes fails selects.
-func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func(int, *records.Event) bool) (engine.Outcome, harness) {
+func runFlaky(t *testing.T, p *pipeline.Pipeline, runner *fakeRunner, fails func(int, *records.Entry) bool) (engine.Outcome, harness) {
 	t.Helper()
 	inner := &fakeStore{}
 	h := harness{runner: runner, store: inner}
@@ -96,8 +110,8 @@ func TestStoreErrorStopsTheWorkSkipsOnErrorAndRunsFinally(t *testing.T) {
 }
 
 // failWrites fails the writes numbered from to to, inclusive.
-func failWrites(from, to int) func(int, *records.Event) bool {
-	return func(n int, _ *records.Event) bool { return n >= from && n <= to }
+func failWrites(from, to int) func(int, *records.Entry) bool {
+	return func(n int, _ *records.Entry) bool { return n >= from && n <= to }
 }
 
 func TestRecordsRecoverOnceTheStoreWorksAgain(t *testing.T) {
@@ -170,10 +184,10 @@ func TestStoreErrorInLoopAbortsTheIterationAndRunsBothFinallys(t *testing.T) {
 
 // failStateAfter fails the first state write after the event of type typ
 // (for stageID, "" for any) is stored.
-func failStateAfter(typ, stageID string) func(int, *records.Event) bool {
+func failStateAfter(typ, stageID string) func(int, *records.Entry) bool {
 	armed, done := false, false
 	match := failEvent(typ, stageID)
-	return func(n int, e *records.Event) bool {
+	return func(n int, e *records.Entry) bool {
 		switch {
 		case e != nil:
 			armed = armed || (!done && match(n, e))

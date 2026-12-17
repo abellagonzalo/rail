@@ -20,16 +20,16 @@ func (r *run) save() bool {
 	return err == nil
 }
 
-func (r *run) emit(ts time.Time, typ string, fields ...records.Field) {
+func (r *run) emit(ts time.Time, e records.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.emitLocked(ts, typ, fields...)
+	r.emitLocked(ts, e)
 }
 
 // emitLocked appends an event. A lost event still uses up its seq.
-func (r *run) emitLocked(ts time.Time, typ string, fields ...records.Field) {
+func (r *run) emitLocked(ts time.Time, e records.Event) {
 	r.seq++
-	if err := r.store.AppendEvent(records.Event{Seq: r.seq, TS: ts, Type: typ, Fields: fields}); err != nil {
+	if err := r.store.AppendEvent(records.Entry{Seq: r.seq, TS: ts, Event: e}); err != nil {
 		r.noteStoreErrorLocked(err)
 	}
 }
