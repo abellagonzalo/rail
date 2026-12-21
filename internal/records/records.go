@@ -10,6 +10,12 @@ import (
 // SchemaVersion is the version of state.json and events.jsonl.
 const SchemaVersion = 1
 
+// File names of a run's records in its run directory (§8.1).
+const (
+	StateFile  = "state.json"
+	EventsFile = "events.jsonl"
+)
+
 // Run statuses (§8.3).
 const (
 	RunRunning     = "running"

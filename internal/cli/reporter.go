@@ -3,48 +3,29 @@ package cli
 import (
 	"fmt"
 	"io"
-	"sync"
 
 	"github.com/abellagonzalo/rail/internal/engine"
 	"github.com/abellagonzalo/rail/internal/records"
 )
 
-// reporter is an engine.Store that also writes the §2.3 stderr line for
-// each event, whether or not the store accepted it, and the first store
-// error as "rail: cannot write <file>: <cause>" (§5.8).
+// reporter is the engine's Progress port for `rail run`: it writes the
+// §2.3 stderr line of each event, whether or not the store accepted it,
+// and the run's first store error as "rail: cannot write <file>: <cause>"
+// (§5.8). The engine decides which store error is the first and never
+// calls it concurrently.
 type reporter struct {
-	engine.Store
 	w io.Writer
-
-	mu     sync.Mutex // events and states are written from two goroutines
-	failed bool
 }
 
-func (r *reporter) SaveState(st records.State) error {
-	err := r.Store.SaveState(st)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.storeError("state.json", err)
-	return err
-}
+var _ engine.Progress = reporter{}
 
-func (r *reporter) AppendEvent(e records.Entry) error {
-	err := r.Store.AppendEvent(e)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.storeError("events.jsonl", err)
+func (r reporter) Event(e records.Entry) {
 	if line, ok := progressLine(e.Event); ok {
 		fmt.Fprintln(r.w, line)
 	}
-	return err
 }
 
-// storeError prints the first store error; later ones print nothing.
-func (r *reporter) storeError(file string, err error) {
-	if err == nil || r.failed {
-		return
-	}
-	r.failed = true
+func (r reporter) StoreError(file string, err error) {
 	fmt.Fprintf(r.w, "rail: cannot write %s: %v\n", file, err)
 }
 

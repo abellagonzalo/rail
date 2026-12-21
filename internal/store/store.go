@@ -39,10 +39,8 @@ func RunDir(stateDir, runID string) string {
 
 // StateFile is the path of a run's state.json.
 func StateFile(stateDir, runID string) string {
-	return filepath.Join(RunDir(stateDir, runID), stateFileName)
+	return filepath.Join(RunDir(stateDir, runID), records.StateFile)
 }
-
-const stateFileName = "state.json"
 
 // ErrUnknownRun is returned by ReadState when the run id names no run: it
 // is not a single path element, or the run has no state.json (§2.4).
@@ -88,7 +86,7 @@ func Create(stateDir, runID string, pipelineFile []byte) (*Store, error) {
 	if err := os.WriteFile(filepath.Join(dir, "pipeline.yaml"), pipelineFile, 0o644); err != nil {
 		return nil, err
 	}
-	events, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	events, err := os.OpenFile(filepath.Join(dir, records.EventsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +141,7 @@ func (s *Store) saveState(st records.State) error {
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(s.dir, stateFileName))
+	return os.Rename(tmp.Name(), filepath.Join(s.dir, records.StateFile))
 }
 
 // AppendEvent appends one line to events.jsonl. An error is its bare cause.

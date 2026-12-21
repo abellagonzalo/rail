@@ -241,6 +241,7 @@ func prepareRun(args []string, env []string, stdio Stdio) (code int, start func(
 			RunDirs:    dirs,
 			Clock:      seams.clock,
 			Interrupts: interrupts,
+			Progress:   reporter{w: stdio.Err},
 		}).ExitCode
 	}
 }

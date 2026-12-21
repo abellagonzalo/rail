@@ -25,6 +25,23 @@ type Store interface {
 	StageFiles(iteration int, stageID string) StageFiles
 }
 
+// Progress hears what a run emits, for the stderr progress lines (§2.3).
+// The engine never calls it concurrently.
+type Progress interface {
+	// Event receives every entry the engine emits, whether or not the
+	// store accepted it.
+	Event(records.Entry)
+	// StoreError receives the run's first store error (§5.8), once: file
+	// is records.StateFile or records.EventsFile, err the store's error.
+	StoreError(file string, err error)
+}
+
+// noProgress is the Progress of a run whose Ports have none.
+type noProgress struct{}
+
+func (noProgress) Event(records.Entry)      {}
+func (noProgress) StoreError(string, error) {}
+
 // RunDirs makes run directories (§8.1).
 type RunDirs interface {
 	// Create makes the run directory for runID and returns it.

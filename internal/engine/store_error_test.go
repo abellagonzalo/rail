@@ -2,6 +2,9 @@ package engine_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,17 +65,41 @@ func stageIDOf(e records.Event) string {
 	return ""
 }
 
+// fakeProgress records the Progress calls, one line each: "event <seq>
+// <type>" or "store_error <file>: <err>". It takes no lock: the engine
+// never calls it concurrently, and the race detector would say otherwise.
+type fakeProgress struct{ calls []string }
+
+func (p *fakeProgress) Event(e records.Entry) {
+	p.calls = append(p.calls, fmt.Sprintf("event %d %s", e.Seq, e.Event.Type()))
+}
+
+func (p *fakeProgress) StoreError(file string, err error) {
+	p.calls = append(p.calls, fmt.Sprintf("store_error %s: %v", file, err))
+}
+
+// storeErrors is the store_error calls.
+func (p *fakeProgress) storeErrors() []string {
+	var out []string
+	for _, c := range p.calls {
+		if strings.HasPrefix(c, "store_error ") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // runFlaky runs p with a store that fails the writes fails selects.
 func runFlaky(t *testing.T, p *pipe, runner *fakeRunner, fails func(int, *records.Entry) bool) (engine.Outcome, harness) {
 	t.Helper()
 	inner := &fakeStore{}
-	h := harness{runner: runner, store: inner}
+	h := harness{runner: runner, store: inner, progress: &fakeProgress{}}
 	clock := &fakeClock{next: start, step: 100 * time.Millisecond}
 	cfg := engine.Config{
 		Pipeline: p.build(t, nil), PipelineFile: "/work/pipeline.yaml", RunID: "20261212T143005Z-a1b2c3",
 		PID: 4242, StartedAt: clock.Now(), WorkDir: "/work",
 	}
-	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: runner, RunDirs: dirsOf(&flakyStore{fakeStore: inner, fails: fails}), Clock: clock})
+	out := engine.Run(t.Context(), cfg, engine.Ports{Runner: runner, RunDirs: dirsOf(&flakyStore{fakeStore: inner, fails: fails}), Clock: clock, Progress: h.progress})
 	return out, h
 }
 
@@ -333,4 +360,63 @@ func TestFailedFinalStateWriteFailsTheRun(t *testing.T) {
 
 	expectOutcome(t, out, records.RunFailed, 1)
 	assertEqual(t, "trace", trace(t, h), lines("a completed", "run failed 1"))
+}
+
+// assertLostEventsReachProgress checks that Progress heard seq 1..n with
+// no gap up to run_finished, n being the last seq the run emitted, and
+// more events than the store kept: the lost ones reached it too.
+func assertLostEventsReachProgress(t *testing.T, h harness) {
+	t.Helper()
+	n := 0
+	for _, c := range h.progress.calls {
+		var seq int
+		var typ string
+		if _, err := fmt.Sscanf(c, "event %d %s", &seq, &typ); err != nil {
+			continue
+		}
+		n++
+		if seq != n {
+			t.Fatalf("Progress heard seq %d, want %d; calls:\n%s", seq, n, strings.Join(h.progress.calls, "\n"))
+		}
+	}
+	if n == 0 || n == len(h.store.events) {
+		t.Fatalf("Progress heard %d events, the store kept %d: a lost event must still reach Progress", n, len(h.store.events))
+	}
+	if last := h.progress.calls[len(h.progress.calls)-1]; !strings.HasSuffix(last, " "+records.EventRunFinished) {
+		t.Errorf("last Progress call %q, want run_finished", last)
+	}
+}
+
+func TestProgressHearsTheFirstStoreErrorOnceForAFailedStateWrite(t *testing.T) {
+	p := demo(shellStage("a", "true"), shellStage("b", "true"))
+	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil), "b": completed(nil)}}
+	// Every write fails; the first is the run's first state.json write.
+	_, h := runFlaky(t, p, r, failWrites(1, 1<<30))
+
+	assertEqual(t, "store errors", strings.Join(h.progress.storeErrors(), "\n"), "store_error state.json: disk full")
+	if len(h.progress.calls) == 0 || h.progress.calls[0] != "store_error state.json: disk full" {
+		t.Fatalf("Progress calls:\n%s\nwant the store error first", strings.Join(h.progress.calls, "\n"))
+	}
+	assertLostEventsReachProgress(t, h)
+}
+
+func TestProgressHearsAFailedEventAppendBeforeItsEvent(t *testing.T) {
+	p := demo(shellStage("a", "true"), shellStage("b", "true"))
+	r := &fakeRunner{results: map[string]engine.StageResult{"a": completed(nil), "b": completed(nil)}}
+	// a's stage_finished is lost, and so is every write after it.
+	lost := false
+	_, h := runFlaky(t, p, r, func(n int, e *records.Entry) bool {
+		lost = lost || failEvent(records.EventStageFinished, "a")(n, e)
+		return lost
+	})
+
+	assertEqual(t, "store errors", strings.Join(h.progress.storeErrors(), "\n"), "store_error events.jsonl: disk full")
+	i := slices.Index(h.progress.calls, "store_error events.jsonl: disk full")
+	if i < 0 || i+1 == len(h.progress.calls) {
+		t.Fatalf("no call after the store error:\n%s", strings.Join(h.progress.calls, "\n"))
+	}
+	if next := h.progress.calls[i+1]; !strings.HasSuffix(next, " "+records.EventStageFinished) {
+		t.Errorf("after the store error Progress heard %q, want a's stage_finished", next)
+	}
+	assertLostEventsReachProgress(t, h)
 }
