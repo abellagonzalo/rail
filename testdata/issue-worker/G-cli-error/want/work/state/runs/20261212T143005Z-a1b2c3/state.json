@@ -10,7 +10,7 @@
   "exit_code": 1,
   "signal": null,
   "started_at": "2026-12-12T14:30:05.123Z",
-  "finished_at": "2026-12-12T14:30:07.923Z",
+  "finished_at": "2026-12-12T14:30:08.123Z",
   "inputs": {
     "queue_file": "$WORK/queue.json",
     "repo": "org/app",
@@ -39,8 +39,8 @@
       "id": "process_queue",
       "hook": null,
       "started_at": "2026-12-12T14:30:05.423Z",
-      "finished_at": "2026-12-12T14:30:07.523Z",
-      "duration_ms": 2100,
+      "finished_at": "2026-12-12T14:30:07.723Z",
+      "duration_ms": 2300,
       "exit_code": null,
       "attempts": null,
       "result": {
@@ -58,7 +58,7 @@
         {
           "iteration": 1,
           "started_at": "2026-12-12T14:30:05.523Z",
-          "finished_at": "2026-12-12T14:30:07.323Z",
+          "finished_at": "2026-12-12T14:30:07.523Z",
           "exit": "abort",
           "trigger": {
             "stage_id": "implement",
@@ -161,10 +161,27 @@
               "iterations": null
             },
             {
-              "id": "stop_on_systemic",
+              "id": "stop_on_usage",
               "hook": "on_error",
               "started_at": "2026-12-12T14:30:06.823Z",
               "finished_at": "2026-12-12T14:30:06.923Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
+              "id": "stop_on_systemic",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:07.023Z",
+              "finished_at": "2026-12-12T14:30:07.123Z",
               "duration_ms": 100,
               "exit_code": null,
               "attempts": null,
@@ -180,8 +197,8 @@
             {
               "id": "remove_worktree",
               "hook": "finally",
-              "started_at": "2026-12-12T14:30:07.123Z",
-              "finished_at": "2026-12-12T14:30:07.223Z",
+              "started_at": "2026-12-12T14:30:07.323Z",
+              "finished_at": "2026-12-12T14:30:07.423Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -201,8 +218,8 @@
     {
       "id": "summary",
       "hook": "finally",
-      "started_at": "2026-12-12T14:30:07.723Z",
-      "finished_at": "2026-12-12T14:30:07.823Z",
+      "started_at": "2026-12-12T14:30:07.923Z",
+      "finished_at": "2026-12-12T14:30:08.023Z",
       "duration_ms": 100,
       "exit_code": 0,
       "attempts": null,

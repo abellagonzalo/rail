@@ -38,7 +38,7 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    a fatal pattern, a CLI error or a failing `pick_issue`/`create_worktree`
    aborts the run. Running out of usage or credit mid-stage (an exhausted
    pattern, `usage_exhausted`) is the run's fault, not the issue's: the issue
-   keeps `ready-for-agent` and gets no comment, its outcome is
+   keeps `ready-for-agent` and gets no comment, its issue result is
    `#<n> deferred (usage limit)`, and the loop stops there with a break, so the
    run still completes and the next run starts the issue afresh.
 5. At the end of every run, `prune-merged-branches` deletes the local
@@ -57,16 +57,18 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
 7. `summary` appends one line to `.rail/notifications.log`:
    `issue-worker <status>: <parts>`, the parts joined with `; `. They are the
    run's message, if any (a failed or aborted run, or the reason a usage limit
-   stopped it), then one outcome per issue handled, in order: `#<n> → <pr_url>`
-   once its PR is open, `#<n> needs-info` (step 3), or
-   `#<n> error (<stage>: <reason>)` (step 4); an issue whose PR opened before
-   a later stage failed has both. Follow-up filing failures add no line. A
-   completed run that handled no issue says
+   stopped it), then one issue result per issue handled, in order:
+   `#<n> → <pr_url>` once its PR is open, `#<n> needs-info` (step 3),
+   `#<n> error (<stage>: <reason>)` or `#<n> deferred (usage limit)` (step 4);
+   an issue whose PR opened before a later stage failed has both. Follow-up
+   filing failures add no line. A completed run that handled no issue says
    `issue-worker completed: no ready-for-agent issues`. Each iteration appends
-   its outcome with `record-outcome` to `.rail/outcomes.log`, which `setup`
-   empties first, so an earlier run's outcomes never show up; a line that
+   its issue result with `record-result` to `.rail/results.log`, which `setup`
+   empties first, so an earlier run's results never show up; a line that
    cannot be written is dropped with a warning and never fails the iteration.
-   `summarize-outcomes` builds the line from that file.
+   `summarize-results` builds the line from that file. This is the only
+   notification, failed runs included: the failing stage's id and reason are
+   in the run's `events.jsonl` and `state.json` (`rail status <run_id>`).
 
 ## Merging
 
@@ -115,7 +117,7 @@ access), `git`, `jq` and `curl` on `PATH`:
 ```sh
 go install ./cmd/rail                      # or any build of this repo
 rail validate pipelines/issue-worker.yaml
-rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root, outcomes_file,
+rail run pipelines/issue-worker.yaml       # inputs: repo, label, queue_file, worktree_root, results_file,
                                            #         session_limit_pct, weekly_limit_pct
 rail status <run_id>
 ```

@@ -10,7 +10,7 @@
   "exit_code": 1,
   "signal": null,
   "started_at": "2026-12-12T14:30:05.123Z",
-  "finished_at": "2026-12-12T14:30:08.023Z",
+  "finished_at": "2026-12-12T14:30:07.723Z",
   "inputs": {
     "queue_file": "$WORK/queue.json",
     "repo": "org/app",
@@ -193,27 +193,10 @@
       ]
     },
     {
-      "id": "notify_failure",
-      "hook": "on_error",
-      "started_at": "2026-12-12T14:30:07.523Z",
-      "finished_at": "2026-12-12T14:30:07.623Z",
-      "duration_ms": 100,
-      "exit_code": 0,
-      "attempts": null,
-      "result": {
-        "status": "completed",
-        "message": "",
-        "output": "",
-        "session_id": null,
-        "reason": null
-      },
-      "iterations": null
-    },
-    {
       "id": "summary",
       "hook": "finally",
-      "started_at": "2026-12-12T14:30:07.823Z",
-      "finished_at": "2026-12-12T14:30:07.923Z",
+      "started_at": "2026-12-12T14:30:07.523Z",
+      "finished_at": "2026-12-12T14:30:07.623Z",
       "duration_ms": 100,
       "exit_code": 0,
       "attempts": null,

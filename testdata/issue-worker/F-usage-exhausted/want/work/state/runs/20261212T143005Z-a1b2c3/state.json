@@ -6,11 +6,11 @@
     "name": "issue-worker",
     "file": "$WORK/pipeline.yaml"
   },
-  "status": "failed",
-  "exit_code": 1,
+  "status": "completed",
+  "exit_code": 0,
   "signal": null,
   "started_at": "2026-12-12T14:30:05.123Z",
-  "finished_at": "2026-12-12T14:30:07.923Z",
+  "finished_at": "2026-12-12T14:30:08.123Z",
   "inputs": {
     "queue_file": "$WORK/queue.json",
     "repo": "org/app",
@@ -44,29 +44,29 @@
       "exit_code": null,
       "attempts": null,
       "result": {
-        "status": "error",
-        "message": "Cannot continue: implement failed: fatal pattern \"usage limit reached\" matched",
+        "status": "completed",
+        "message": "#11 deferred (usage limit): Claude AI usage limit reached|1765555200",
         "output": {
           "completed_count": 0,
-          "exit": "abort",
+          "exit": "break",
           "iterations": 1
         },
         "session_id": null,
-        "reason": "abort"
+        "reason": null
       },
       "iterations": [
         {
           "iteration": 1,
           "started_at": "2026-12-12T14:30:05.523Z",
           "finished_at": "2026-12-12T14:30:07.323Z",
-          "exit": "abort",
+          "exit": "break",
           "trigger": {
             "stage_id": "implement",
             "status": "error",
-            "message": "fatal pattern \"usage limit reached\" matched",
+            "message": "Claude AI usage limit reached|1765555200",
             "output": null,
             "session_id": null,
-            "reason": "fatal_pattern"
+            "reason": "usage_exhausted"
           },
           "stages": [
             {
@@ -136,10 +136,10 @@
               "attempts": 1,
               "result": {
                 "status": "error",
-                "message": "fatal pattern \"usage limit reached\" matched",
+                "message": "Claude AI usage limit reached|1765555200",
                 "output": null,
                 "session_id": null,
-                "reason": "fatal_pattern"
+                "reason": "usage_exhausted"
               },
               "iterations": null
             },
@@ -149,19 +149,19 @@
               "started_at": "2026-12-12T14:30:06.623Z",
               "finished_at": "2026-12-12T14:30:06.723Z",
               "duration_ms": 100,
-              "exit_code": 0,
+              "exit_code": null,
               "attempts": null,
               "result": {
-                "status": "completed",
+                "status": "skipped",
                 "message": "",
-                "output": "",
+                "output": null,
                 "session_id": null,
                 "reason": null
               },
               "iterations": null
             },
             {
-              "id": "stop_on_systemic",
+              "id": "stop_on_usage",
               "hook": "on_error",
               "started_at": "2026-12-12T14:30:06.823Z",
               "finished_at": "2026-12-12T14:30:06.923Z",
@@ -170,7 +170,7 @@
               "attempts": null,
               "result": {
                 "status": "completed",
-                "message": "Cannot continue: implement failed: fatal pattern \"usage limit reached\" matched",
+                "message": "#11 deferred (usage limit): Claude AI usage limit reached|1765555200",
                 "output": null,
                 "session_id": null,
                 "reason": null
@@ -199,10 +199,27 @@
       ]
     },
     {
+      "id": "cap_reached",
+      "hook": null,
+      "started_at": "2026-12-12T14:30:07.623Z",
+      "finished_at": "2026-12-12T14:30:07.723Z",
+      "duration_ms": 100,
+      "exit_code": null,
+      "attempts": null,
+      "result": {
+        "status": "skipped",
+        "message": "",
+        "output": null,
+        "session_id": null,
+        "reason": null
+      },
+      "iterations": null
+    },
+    {
       "id": "summary",
       "hook": "finally",
-      "started_at": "2026-12-12T14:30:07.723Z",
-      "finished_at": "2026-12-12T14:30:07.823Z",
+      "started_at": "2026-12-12T14:30:07.923Z",
+      "finished_at": "2026-12-12T14:30:08.023Z",
       "duration_ms": 100,
       "exit_code": 0,
       "attempts": null,

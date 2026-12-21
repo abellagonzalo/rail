@@ -10,7 +10,7 @@
   "exit_code": 0,
   "signal": null,
   "started_at": "2026-12-12T14:30:05.123Z",
-  "finished_at": "2026-12-12T14:30:10.723Z",
+  "finished_at": "2026-12-12T14:30:10.923Z",
   "inputs": {
     "queue_file": "$WORK/queue.json",
     "repo": "org/app",
@@ -39,8 +39,8 @@
       "id": "process_queue",
       "hook": null,
       "started_at": "2026-12-12T14:30:05.423Z",
-      "finished_at": "2026-12-12T14:30:10.123Z",
-      "duration_ms": 4700,
+      "finished_at": "2026-12-12T14:30:10.323Z",
+      "duration_ms": 4900,
       "exit_code": null,
       "attempts": null,
       "result": {
@@ -58,7 +58,7 @@
         {
           "iteration": 1,
           "started_at": "2026-12-12T14:30:05.523Z",
-          "finished_at": "2026-12-12T14:30:07.323Z",
+          "finished_at": "2026-12-12T14:30:07.523Z",
           "exit": "next_iteration",
           "trigger": {
             "stage_id": "implement",
@@ -161,7 +161,7 @@
               "iterations": null
             },
             {
-              "id": "stop_on_systemic",
+              "id": "stop_on_usage",
               "hook": "on_error",
               "started_at": "2026-12-12T14:30:06.823Z",
               "finished_at": "2026-12-12T14:30:06.923Z",
@@ -178,10 +178,27 @@
               "iterations": null
             },
             {
+              "id": "stop_on_systemic",
+              "hook": "on_error",
+              "started_at": "2026-12-12T14:30:07.023Z",
+              "finished_at": "2026-12-12T14:30:07.123Z",
+              "duration_ms": 100,
+              "exit_code": null,
+              "attempts": null,
+              "result": {
+                "status": "skipped",
+                "message": "",
+                "output": null,
+                "session_id": null,
+                "reason": null
+              },
+              "iterations": null
+            },
+            {
               "id": "remove_worktree",
               "hook": "finally",
-              "started_at": "2026-12-12T14:30:07.123Z",
-              "finished_at": "2026-12-12T14:30:07.223Z",
+              "started_at": "2026-12-12T14:30:07.323Z",
+              "finished_at": "2026-12-12T14:30:07.423Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -198,16 +215,16 @@
         },
         {
           "iteration": 2,
-          "started_at": "2026-12-12T14:30:07.423Z",
-          "finished_at": "2026-12-12T14:30:09.023Z",
+          "started_at": "2026-12-12T14:30:07.623Z",
+          "finished_at": "2026-12-12T14:30:09.223Z",
           "exit": "end",
           "trigger": null,
           "stages": [
             {
               "id": "pick_issue",
               "hook": null,
-              "started_at": "2026-12-12T14:30:07.523Z",
-              "finished_at": "2026-12-12T14:30:07.623Z",
+              "started_at": "2026-12-12T14:30:07.723Z",
+              "finished_at": "2026-12-12T14:30:07.823Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -227,8 +244,8 @@
             {
               "id": "stop_if_empty",
               "hook": null,
-              "started_at": "2026-12-12T14:30:07.723Z",
-              "finished_at": "2026-12-12T14:30:07.823Z",
+              "started_at": "2026-12-12T14:30:07.923Z",
+              "finished_at": "2026-12-12T14:30:08.023Z",
               "duration_ms": 100,
               "exit_code": null,
               "attempts": null,
@@ -244,8 +261,8 @@
             {
               "id": "create_worktree",
               "hook": null,
-              "started_at": "2026-12-12T14:30:07.923Z",
-              "finished_at": "2026-12-12T14:30:08.023Z",
+              "started_at": "2026-12-12T14:30:08.123Z",
+              "finished_at": "2026-12-12T14:30:08.223Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -263,8 +280,8 @@
             {
               "id": "implement",
               "hook": null,
-              "started_at": "2026-12-12T14:30:08.123Z",
-              "finished_at": "2026-12-12T14:30:08.323Z",
+              "started_at": "2026-12-12T14:30:08.323Z",
+              "finished_at": "2026-12-12T14:30:08.523Z",
               "duration_ms": 200,
               "exit_code": 0,
               "attempts": 1,
@@ -283,8 +300,8 @@
             {
               "id": "open_pr",
               "hook": null,
-              "started_at": "2026-12-12T14:30:08.423Z",
-              "finished_at": "2026-12-12T14:30:08.623Z",
+              "started_at": "2026-12-12T14:30:08.623Z",
+              "finished_at": "2026-12-12T14:30:08.823Z",
               "duration_ms": 200,
               "exit_code": 0,
               "attempts": 1,
@@ -302,8 +319,8 @@
             {
               "id": "remove_worktree",
               "hook": "finally",
-              "started_at": "2026-12-12T14:30:08.823Z",
-              "finished_at": "2026-12-12T14:30:08.923Z",
+              "started_at": "2026-12-12T14:30:09.023Z",
+              "finished_at": "2026-12-12T14:30:09.123Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -320,16 +337,16 @@
         },
         {
           "iteration": 3,
-          "started_at": "2026-12-12T14:30:09.123Z",
-          "finished_at": "2026-12-12T14:30:09.923Z",
+          "started_at": "2026-12-12T14:30:09.323Z",
+          "finished_at": "2026-12-12T14:30:10.123Z",
           "exit": "break",
           "trigger": null,
           "stages": [
             {
               "id": "pick_issue",
               "hook": null,
-              "started_at": "2026-12-12T14:30:09.223Z",
-              "finished_at": "2026-12-12T14:30:09.323Z",
+              "started_at": "2026-12-12T14:30:09.423Z",
+              "finished_at": "2026-12-12T14:30:09.523Z",
               "duration_ms": 100,
               "exit_code": 0,
               "attempts": null,
@@ -347,8 +364,8 @@
             {
               "id": "stop_if_empty",
               "hook": null,
-              "started_at": "2026-12-12T14:30:09.423Z",
-              "finished_at": "2026-12-12T14:30:09.523Z",
+              "started_at": "2026-12-12T14:30:09.623Z",
+              "finished_at": "2026-12-12T14:30:09.723Z",
               "duration_ms": 100,
               "exit_code": null,
               "attempts": null,
@@ -364,8 +381,8 @@
             {
               "id": "remove_worktree",
               "hook": "finally",
-              "started_at": "2026-12-12T14:30:09.723Z",
-              "finished_at": "2026-12-12T14:30:09.823Z",
+              "started_at": "2026-12-12T14:30:09.923Z",
+              "finished_at": "2026-12-12T14:30:10.023Z",
               "duration_ms": 100,
               "exit_code": null,
               "attempts": null,
@@ -385,8 +402,8 @@
     {
       "id": "cap_reached",
       "hook": null,
-      "started_at": "2026-12-12T14:30:10.223Z",
-      "finished_at": "2026-12-12T14:30:10.323Z",
+      "started_at": "2026-12-12T14:30:10.423Z",
+      "finished_at": "2026-12-12T14:30:10.523Z",
       "duration_ms": 100,
       "exit_code": null,
       "attempts": null,
@@ -402,8 +419,8 @@
     {
       "id": "summary",
       "hook": "finally",
-      "started_at": "2026-12-12T14:30:10.523Z",
-      "finished_at": "2026-12-12T14:30:10.623Z",
+      "started_at": "2026-12-12T14:30:10.723Z",
+      "finished_at": "2026-12-12T14:30:10.823Z",
       "duration_ms": 100,
       "exit_code": 0,
       "attempts": null,

@@ -1,0 +1,2 @@
+remove $WORK/.rail-worktrees/issue-11
+notify issue-worker completed: #11 deferred (usage limit): Claude AI usage limit reached|1765555200

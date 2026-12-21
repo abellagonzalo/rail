@@ -12,7 +12,7 @@
 # picks at most one defect outside the PR's diff from the PR body's "Noticed,
 # not fixed" list, filed as a follow-up issue for triage. At the
 # end of every run, the local main branch is fast-forwarded to origin/main, and
-# one line naming each issue handled and its outcome is appended to
+# one line naming each issue handled and its issue result is appended to
 # .rail/notifications.log. See scripts/rail/README.md.
 #
 # Every templated value reaches the shell through `env`, never pasted into
@@ -30,8 +30,8 @@ inputs:
     default: ".rail/queue.json"
   worktree_root:
     default: ".rail-worktrees"
-  outcomes_file:
-    default: ".rail/outcomes.log"
+  results_file:
+    default: ".rail/results.log"
   session_limit_pct:
     default: "90"
   weekly_limit_pct:
@@ -58,8 +58,8 @@ stages:
       LABEL: "${{ inputs.label }}"
       QUEUE: "${{ inputs.queue_file }}"
       ROOT: "${{ inputs.worktree_root }}"
-      OUTCOMES: "${{ inputs.outcomes_file }}"
-    run: mkdir -p "$(dirname "$OUTCOMES")" && true >"$OUTCOMES" && mkdir -p "$ROOT" && ./scripts/rail/build-queue "$REPO" "$LABEL" "$QUEUE"
+      RESULTS: "${{ inputs.results_file }}"
+    run: mkdir -p "$(dirname "$RESULTS")" && true >"$RESULTS" && mkdir -p "$ROOT" && ./scripts/rail/build-queue "$REPO" "$LABEL" "$QUEUE"
 
   - id: process_queue
     type: loop
@@ -174,9 +174,9 @@ stages:
       - id: record_pr_opened
         type: deterministic
         env:
-          OUTCOMES: "${{ inputs.outcomes_file }}"
-          OUTCOME: "#${{ stages.pick_issue.output.number }} → ${{ stages.open_pr.output.pr_url }}"
-        run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
+          RESULTS: "${{ inputs.results_file }}"
+          RESULT: "#${{ stages.pick_issue.output.number }} → ${{ stages.open_pr.output.pr_url }}"
+        run: ./scripts/rail/record-result "$RESULTS" "$RESULT"
 
       - id: mark_in_review
         type: deterministic
@@ -238,9 +238,9 @@ stages:
           type: deterministic
           if: '"pick_issue" in stages && trigger.stage_id != "find_followups"'
           env:
-            OUTCOMES: "${{ inputs.outcomes_file }}"
-            OUTCOME: "#${{ stages.pick_issue.output.number }} needs-info"
-          run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
+            RESULTS: "${{ inputs.results_file }}"
+            RESULT: "#${{ stages.pick_issue.output.number }} needs-info"
+          run: ./scripts/rail/record-result "$RESULTS" "$RESULT"
         - id: comment_needs_human
           type: deterministic
           if: '"pick_issue" in stages && trigger.stage_id != "find_followups"'
@@ -265,11 +265,11 @@ stages:
           type: deterministic
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"]'
           env:
-            OUTCOMES: "${{ inputs.outcomes_file }}"
+            RESULTS: "${{ inputs.results_file }}"
             # Running out of usage is the run's fault, not the issue's: the
             # issue keeps its label and the next run picks it up (issue #232).
-            OUTCOME: '#${{ stages.pick_issue.output.number }} ${{ trigger.reason == "usage_exhausted" ? "deferred (usage limit)" : "error (" + trigger.stage_id + ": " + trigger.reason + ")" }}'
-          run: ./scripts/rail/record-outcome "$OUTCOMES" "$OUTCOME"
+            RESULT: '#${{ stages.pick_issue.output.number }} ${{ trigger.reason == "usage_exhausted" ? "deferred (usage limit)" : "error (" + trigger.stage_id + ": " + trigger.reason + ")" }}'
+          run: ./scripts/rail/record-result "$RESULTS" "$RESULT"
         - id: comment_error
           type: deterministic
           if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.stage_id not in ["find_followups", "file_followups"] && trigger.reason != "usage_exhausted"'
@@ -313,14 +313,6 @@ stages:
     action: abort
     message: "Queue not drained after 10 iterations"
 
-on_error:
-  stages:
-    - id: notify_failure
-      type: deterministic
-      env:
-        TEXT: "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
-      run: ./scripts/rail/notify "$TEXT"
-
 finally:
   stages:
     - id: prune_merged_branches
@@ -334,7 +326,7 @@ finally:
     - id: summary
       type: deterministic
       env:
-        OUTCOMES: "${{ inputs.outcomes_file }}"
+        RESULTS: "${{ inputs.results_file }}"
         STATUS: "${{ run.status }}"
         # A usage stop (stop_on_limits before an issue, stop_on_usage during
         # one) completes the run, so it has no run message: put the loop's
@@ -342,4 +334,4 @@ finally:
         # break is stop_if_empty's "Queue empty".
         MESSAGE: '${{ "process_queue" in stages ? (stages.process_queue.output.exit == "break" && stages.process_queue.message != "Queue empty" ? stages.process_queue.message : run.message) : run.message }}'
         LABEL: "${{ inputs.label }}"
-      run: ./scripts/rail/notify "$(./scripts/rail/summarize-outcomes "$OUTCOMES" "$STATUS" "$MESSAGE" "$LABEL")"
+      run: ./scripts/rail/notify "$(./scripts/rail/summarize-results "$RESULTS" "$STATUS" "$MESSAGE" "$LABEL")"
