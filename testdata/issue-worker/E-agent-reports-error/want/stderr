@@ -12,6 +12,8 @@ stage process_queue started
 [1] stage implement error (reported) in 200ms
 [1] stage comment_error [on_error] started
 [1] stage comment_error [on_error] completed in 100ms
+[1] stage stop_on_usage [on_error] started
+[1] stage stop_on_usage [on_error] skipped in 100ms
 [1] stage stop_on_systemic [on_error] started
 [1] stage stop_on_systemic [on_error] skipped in 100ms
 [1] stage remove_worktree [finally] started
@@ -34,9 +36,9 @@ stage process_queue started
 [3] stage stop_if_empty completed in 100ms
 [3] stage remove_worktree [finally] started
 [3] stage remove_worktree [finally] skipped in 100ms
-stage process_queue completed in 4700ms
+stage process_queue completed in 4900ms
 stage cap_reached started
 stage cap_reached skipped in 100ms
 stage summary [finally] started
 stage summary [finally] completed in 100ms
-run finished: completed (exit 0) in 5600ms
+run finished: completed (exit 0) in 5800ms

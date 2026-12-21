@@ -9,14 +9,16 @@ stage process_queue started
 [1] stage create_worktree started
 [1] stage create_worktree completed in 100ms
 [1] stage implement started
-[1] stage implement error (fatal_pattern) in 200ms
+[1] stage implement error (usage_exhausted) in 200ms
 [1] stage comment_error [on_error] started
-[1] stage comment_error [on_error] completed in 100ms
-[1] stage stop_on_systemic [on_error] started
-[1] stage stop_on_systemic [on_error] completed in 100ms
+[1] stage comment_error [on_error] skipped in 100ms
+[1] stage stop_on_usage [on_error] started
+[1] stage stop_on_usage [on_error] completed in 100ms
 [1] stage remove_worktree [finally] started
 [1] stage remove_worktree [finally] completed in 100ms
-stage process_queue error (abort) in 2100ms
+stage process_queue completed in 2100ms
+stage cap_reached started
+stage cap_reached skipped in 100ms
 stage summary [finally] started
 stage summary [finally] completed in 100ms
-run finished: failed (exit 1) in 2800ms
+run finished: completed (exit 0) in 3000ms

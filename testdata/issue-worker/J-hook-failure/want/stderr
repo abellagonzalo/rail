@@ -15,8 +15,6 @@ stage process_queue started
 [1] stage remove_worktree [finally] started
 [1] stage remove_worktree [finally] completed in 100ms
 stage process_queue error (hook_failed) in 1900ms
-stage notify_failure [on_error] started
-stage notify_failure [on_error] completed in 100ms
 stage summary [finally] started
 stage summary [finally] completed in 100ms
-run finished: failed (exit 1) in 2900ms
+run finished: failed (exit 1) in 2600ms

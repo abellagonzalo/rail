@@ -1,3 +1,2 @@
 remove $WORK/.rail-worktrees/issue-11
-notify issue-worker failed: process_queue (hook_failed) tests fail on main, cannot proceed
 notify issue-worker failed: tests fail on main, cannot proceed

@@ -19,7 +19,8 @@ agents:
     session_id_path: ".session_id"
     error_if: '.is_error or .subtype != "success"'
     error_message_path: ".result"
-    fatal_patterns: ["usage limit reached", "rate_limit_error"]
+    exhausted_patterns: ["usage limit reached"]
+    fatal_patterns: ["rate_limit_error"]
     max_repair_retries: 1
 
 stages:
@@ -98,12 +99,17 @@ stages:
       stages:
         - id: comment_error
           type: deterministic
-          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil'
+          if: '"pick_issue" in stages && stages.pick_issue.output?.number != nil && trigger.reason != "usage_exhausted"'
           env:
             REPO: "${{ inputs.repo }}"
             N: "${{ stages.pick_issue.output.number }}"
             TEXT: "rail failed on ${{ trigger.stage_id }} (${{ trigger.reason }}): ${{ trigger.message }}"
           run: comment-issue "$REPO" "$N" "$TEXT"
+        - id: stop_on_usage
+          type: control
+          if: 'trigger.reason == "usage_exhausted" && "pick_issue" in stages'
+          action: break
+          message: "#${{ stages.pick_issue.output.number }} deferred (usage limit): ${{ trigger.message }}"
         - id: stop_on_systemic
           type: control
           if: 'trigger.reason in ["fatal_pattern", "cli_error"] || trigger.stage_id in ["pick_issue", "create_worktree"]'
@@ -125,18 +131,10 @@ stages:
     action: abort
     message: "Queue not drained after 10 iterations"
 
-on_error:
-  stages:
-    - id: notify_failure
-      type: deterministic
-      env:
-        TEXT: "issue-worker failed: ${{ trigger.stage_id }} (${{ trigger.reason }}) ${{ trigger.message }}"
-      run: notify "$TEXT"
-
 finally:
   stages:
     - id: summary
       type: deterministic
       env:
-        TEXT: "issue-worker ${{ run.status }}: ${{ run.message }}"
+        TEXT: 'issue-worker ${{ run.status }}: ${{ "process_queue" in stages ? (stages.process_queue.output.exit == "break" && stages.process_queue.message != "Queue empty" ? stages.process_queue.message : run.message) : run.message }}'
       run: notify "$TEXT"

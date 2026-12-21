@@ -117,11 +117,21 @@ func TestValidateCorpusCoversEveryCode(t *testing.T) {
 	}
 }
 
-// TestValidateReferencePipeline: spec Appendix A validates clean.
-func TestValidateReferencePipeline(t *testing.T) {
-	dir := filepath.Join(testkit.ModuleRoot(t), "testdata", "issue-worker")
-	stdout, stderr, code := validate(t, dir, "pipeline.yaml")
-	if code != 0 || stdout != "{\n  \"valid\": true,\n  \"errors\": []\n}\n" || stderr != "" {
-		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+// TestValidateShippedPipelines: spec Appendix A validates clean, and so
+// does pipelines/issue-worker.yaml, the issue-worker this repo runs on
+// itself, which no black-box case runs.
+func TestValidateShippedPipelines(t *testing.T) {
+	root := testkit.ModuleRoot(t)
+	for _, file := range []string{
+		filepath.Join("testdata", "issue-worker", "pipeline.yaml"),
+		filepath.Join("pipelines", "issue-worker.yaml"),
+	} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			stdout, stderr, code := validate(t, root, file)
+			if code != 0 || stdout != "{\n  \"valid\": true,\n  \"errors\": []\n}\n" || stderr != "" {
+				t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+			}
+		})
 	}
 }

@@ -1,3 +1,0 @@
-comment org/app#11: rail failed on implement (fatal_pattern): fatal pattern "usage limit reached" matched
-remove $WORK/.rail-worktrees/issue-11
-notify issue-worker failed: Cannot continue: implement failed: fatal pattern "usage limit reached" matched

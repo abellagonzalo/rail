@@ -12,11 +12,13 @@ stage process_queue started
 [1] stage implement error (cli_error) in 200ms
 [1] stage comment_error [on_error] started
 [1] stage comment_error [on_error] completed in 100ms
+[1] stage stop_on_usage [on_error] started
+[1] stage stop_on_usage [on_error] skipped in 100ms
 [1] stage stop_on_systemic [on_error] started
 [1] stage stop_on_systemic [on_error] completed in 100ms
 [1] stage remove_worktree [finally] started
 [1] stage remove_worktree [finally] completed in 100ms
-stage process_queue error (abort) in 2100ms
+stage process_queue error (abort) in 2300ms
 stage summary [finally] started
 stage summary [finally] completed in 100ms
-run finished: failed (exit 1) in 2800ms
+run finished: failed (exit 1) in 3000ms
