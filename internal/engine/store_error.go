@@ -14,7 +14,7 @@ func (r *run) save() bool {
 	err := r.store.SaveState(r.state)
 	if err != nil {
 		r.mu.Lock()
-		r.noteStoreErrorLocked(err)
+		r.noteStoreErrorLocked(records.StateFile, err)
 		r.mu.Unlock()
 	}
 	return err == nil
@@ -26,17 +26,24 @@ func (r *run) emit(ts time.Time, e records.Event) {
 	r.emitLocked(ts, e)
 }
 
-// emitLocked appends an event. A lost event still uses up its seq.
+// emitLocked appends an event and passes it to Progress, whether or not
+// the store accepted it. A lost event still uses up its seq.
 func (r *run) emitLocked(ts time.Time, e records.Event) {
 	r.seq++
-	if err := r.store.AppendEvent(records.Entry{Seq: r.seq, TS: ts, Event: e}); err != nil {
-		r.noteStoreErrorLocked(err)
+	entry := records.Entry{Seq: r.seq, TS: ts, Event: e}
+	if err := r.store.AppendEvent(entry); err != nil {
+		r.noteStoreErrorLocked(records.EventsFile, err)
 	}
+	r.ports.Progress.Event(entry)
 }
 
-func (r *run) noteStoreErrorLocked(err error) {
+// noteStoreErrorLocked keeps err if it is the run's first store error and
+// passes it to Progress; later errors are dropped. file is the record the
+// failed write was for.
+func (r *run) noteStoreErrorLocked(file string, err error) {
 	if r.storeErr == nil {
 		r.storeErr = err
+		r.ports.Progress.StoreError(file, err)
 	}
 }
 

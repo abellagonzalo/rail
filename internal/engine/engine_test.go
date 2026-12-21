@@ -142,8 +142,9 @@ func failed(code int, msg string) engine.StageResult {
 }
 
 type harness struct {
-	runner *fakeRunner
-	store  *fakeStore
+	runner   *fakeRunner
+	store    *fakeStore
+	progress *fakeProgress // set by runFlaky only
 }
 
 func run(t *testing.T, stages []stage, results map[string]engine.StageResult) (engine.Outcome, harness) {

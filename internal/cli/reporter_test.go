@@ -42,22 +42,13 @@ func TestProgressLines(t *testing.T) {
 	}
 }
 
-// brokenStore fails every write.
-type brokenStore struct{ engine.Store }
-
-func (brokenStore) SaveState(records.State) error   { return errors.New("permission denied") }
-func (brokenStore) AppendEvent(records.Entry) error { return errors.New("no space left on device") }
-
-func TestReporterPrintsLinesWhenTheStoreFailsAndTheErrorOnce(t *testing.T) {
+func TestReporterPrintsProgressLinesAndTheStoreError(t *testing.T) {
 	var buf bytes.Buffer
-	r := &reporter{Store: brokenStore{}, w: &buf}
-	if err := r.AppendEvent(records.Entry{Event: records.RunStarted{RunID: "x"}}); err == nil {
-		t.Error("AppendEvent hid the store error")
-	}
-	if err := r.SaveState(records.State{}); err == nil {
-		t.Error("SaveState hid the store error")
-	}
-	r.AppendEvent(records.Entry{Event: records.RunFinished{Status: "failed", ExitCode: 1, DurationMS: 5}})
+	var r engine.Progress = reporter{w: &buf}
+	r.StoreError(records.EventsFile, errors.New("no space left on device"))
+	r.Event(records.Entry{Seq: 1, Event: records.RunStarted{RunID: "x"}})
+	r.Event(records.Entry{Seq: 2, Event: records.IterationStarted{Iteration: 1}})
+	r.Event(records.Entry{Seq: 3, Event: records.RunFinished{Status: "failed", ExitCode: 1, DurationMS: 5}})
 	want := "rail: cannot write events.jsonl: no space left on device\n" +
 		"run x started\n" +
 		"run finished: failed (exit 1) in 5ms\n"

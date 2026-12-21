@@ -33,14 +33,12 @@ func (d *runDirs) Create(runID string) (engine.RunDir, error) {
 		fmt.Fprintf(d.stderr, "rail: cannot create run directory: %v\n", err)
 		return nil, err
 	}
-	return &runDir{reporter: &reporter{Store: st, w: d.stderr}, st: st, dirs: d}, nil
+	return &runDir{Store: st, dirs: d}, nil
 }
 
-// runDir is one run directory. Its Store is the store wrapped by the
-// stderr reporter (§2.3).
+// runDir is one run directory, the store the run writes to.
 type runDir struct {
-	*reporter
-	st   *store.Store
+	*store.Store
 	dirs *runDirs
 }
 
@@ -49,12 +47,10 @@ func (r *runDir) Remove() error {
 	if r.dirs.failRemove { // keep the directory; Close still closes the log
 		err = errors.New("simulated failure (RAIL_TEST_FAIL_REMOVE)")
 	} else {
-		err = r.st.Remove()
+		err = r.Store.Remove()
 	}
 	if err != nil {
 		fmt.Fprintf(r.dirs.stderr, "rail: cannot remove run directory: %v\n", err)
 	}
 	return err
 }
-
-func (r *runDir) Close() error { return r.st.Close() }

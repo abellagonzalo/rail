@@ -1,6 +1,6 @@
 // Package engine runs a pipeline (spec §4–5). It talks to the outside world
 // only through its ports: StageRunner, RunDirs (whose run directories are
-// Stores) and Clock.
+// Stores), Clock, Interrupts and Progress.
 package engine
 
 import (
@@ -37,6 +37,8 @@ type Ports struct {
 	// Interrupts delivers the name of each SIGINT, SIGTERM or SIGHUP rail
 	// receives (§5.7), e.g. "SIGINT". May be nil.
 	Interrupts <-chan string
+	// Progress hears every event and the first store error. May be nil.
+	Progress Progress
 }
 
 // Outcome is how a run ended.
@@ -88,7 +90,8 @@ type run struct {
 	runDecided bool
 
 	// Interrupts (§5.7). The first cancels interruptCtx, the second closes
-	// force. mu guards signals, storeErr and every event emitted.
+	// force. mu guards signals, storeErr and every event emitted, and
+	// serializes the calls to Progress.
 	mu              sync.Mutex
 	signals         []string
 	interruptCtx    context.Context
@@ -139,6 +142,9 @@ const (
 // A store error does not end Run early: it stops the work, lets the
 // finally hooks run and fails the run (§5.8).
 func Run(ctx context.Context, cfg Config, ports Ports) Outcome {
+	if ports.Progress == nil {
+		ports.Progress = noProgress{}
+	}
 	if interruptPending(ports.Interrupts) {
 		return outcome(records.RunInterrupted)
 	}
