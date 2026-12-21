@@ -80,14 +80,14 @@ func rail(t testing.TB, mainCalled bool) string {
 		if buildErr != nil {
 			return
 		}
-		cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "rail"), "./cmd/rail")
+		cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "rail"), railPackage)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
 			return
 		}
 		// Every helper under internal/testkit/cmd, under its real name.
-		cmd = exec.Command("go", "build", "-o", filepath.Join(binDir, "helpers")+string(filepath.Separator), "./internal/testkit/cmd/...")
+		cmd = exec.Command("go", "build", "-o", filepath.Join(binDir, "helpers")+string(filepath.Separator), helperPackages)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build helpers: %v\n%s", err, out)

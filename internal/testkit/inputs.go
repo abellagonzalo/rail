@@ -11,16 +11,19 @@ import (
 	"path/filepath"
 )
 
-// builtPackages are the packages Rail builds: rail and every helper of
-// spec §11.3.
-var builtPackages = []string{"./cmd/rail", "./internal/testkit/cmd/..."}
+// The packages Rail builds: rail and every helper of spec §11.3.
+const (
+	railPackage    = "./cmd/rail"
+	helperPackages = "./internal/testkit/cmd/..."
+)
 
-// buildInputs returns, as absolute paths, what building builtPackages
-// reads from the module at root: go.mod, go.sum, and the directory and
-// source files of every package of this module they depend on. Packages
-// from other modules are left out; go.sum pins them.
+// buildInputs returns, as absolute paths, what building railPackage and
+// helperPackages reads from the module at root: go.mod, go.sum, and the
+// directory, source files and embedded files of every package of this
+// module they depend on. Packages from other modules are left out; go.sum
+// pins them.
 func buildInputs(root string) ([]string, error) {
-	args := append([]string{"list", "-deps", "-json=Dir,Module,GoFiles,CgoFiles,EmbedFiles"}, builtPackages...)
+	args := append([]string{"list", "-deps", "-json=Dir,Module,GoFiles,CgoFiles,EmbedFiles"}, railPackage, helperPackages)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
 	out, err := cmd.Output()
@@ -75,7 +78,7 @@ func trackBuildInputs(root string) error {
 	for _, p := range inputs {
 		f, err := os.Open(p)
 		if err != nil {
-			return err
+			return fmt.Errorf("tracking build inputs: %v", err)
 		}
 		f.Close()
 	}
