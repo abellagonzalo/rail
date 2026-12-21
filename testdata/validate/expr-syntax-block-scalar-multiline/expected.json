@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "file": "pipeline.yaml",
+      "line": 6,
+      "column": 10,
+      "code": "expr-syntax",
+      "path": "stages[0].run",
+      "message": "${{ }} does not compile: unexpected token EOF (line 2, column 6)"
+    }
+  ]
+}

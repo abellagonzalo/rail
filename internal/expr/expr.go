@@ -106,10 +106,17 @@ func typeName(v any) string {
 type SourceError struct {
 	Msg    string
 	Offset int // 0-based rune offset in the source
+	Line   int // 1-based line of the error within the source
 	Column int // 1-based column (in runes) on the error's line
 }
 
+// Error ends with where the error is in the expression: "(column N)" on its
+// first line, "(line L, column N)" on a later one. validate shows it when it
+// cannot point at the error in the file (§9.5); run-time errors carry it too.
 func (e *SourceError) Error() string {
+	if e.Line > 1 {
+		return fmt.Sprintf("%s (line %d, column %d)", e.Msg, e.Line, e.Column)
+	}
 	return fmt.Sprintf("%s (column %d)", e.Msg, e.Column)
 }
 
@@ -123,7 +130,7 @@ func oneLine(err error) error {
 			msg = fe.Prev.Error()
 		}
 		if fe.Column >= 0 && fe.Line > 0 {
-			return &SourceError{Msg: msg, Offset: fe.From, Column: fe.Column + 1}
+			return &SourceError{Msg: msg, Offset: fe.From, Line: fe.Line, Column: fe.Column + 1}
 		}
 		return errors.New(msg)
 	}

@@ -113,28 +113,33 @@ func TestAnalyzeSyntaxError(t *testing.T) {
 }
 
 // TestAnalyzeSyntaxErrorOffset: a syntax error carries the rune offset
-// expr-lang reports, so validate can point at it (§9.5).
+// expr-lang reports, so validate can point at it, and its message names the
+// line within the expression when that is not the first (§9.5).
 func TestAnalyzeSyntaxErrorOffset(t *testing.T) {
 	for _, tc := range []struct {
 		src    string
 		offset int
 		msg    string
+		want   string
 	}{
-		{` 1 + `, 4, `unexpected token EOF`},
-		{`(true`, 4, `unexpected token EOF`},
-		{`"é" + )`, 6, `unexpected token Bracket(")")`},
+		{` 1 + `, 4, `unexpected token EOF`, `unexpected token EOF (column 5)`},
+		{`(true`, 4, `unexpected token EOF`, `unexpected token EOF (column 5)`},
+		{`"é" + )`, 6, `unexpected token Bracket(")")`, `unexpected token Bracket(")") (column 7)`},
+		{" 1 +\n  2 + ", 10, `unexpected token EOF`, `unexpected token EOF (line 2, column 6)`},
+		{"1 +\n2 +\n  é )", 12, `unexpected token Bracket(")")`, `unexpected token Bracket(")") (line 3, column 5)`},
+		{"1 + )\n2", 4, `unexpected token Bracket(")")`, `unexpected token Bracket(")") (column 5)`},
 	} {
 		_, err := expr.Analyze(tc.src)
 		var se *expr.SourceError
 		if !errors.As(err, &se) {
-			t.Errorf("%s: %v is not a SourceError", tc.src, err)
+			t.Errorf("%q: %v is not a SourceError", tc.src, err)
 			continue
 		}
 		if se.Offset != tc.offset || se.Msg != tc.msg {
-			t.Errorf("%s: offset %d msg %q, want %d %q", tc.src, se.Offset, se.Msg, tc.offset, tc.msg)
+			t.Errorf("%q: offset %d msg %q, want %d %q", tc.src, se.Offset, se.Msg, tc.offset, tc.msg)
 		}
-		if want := fmt.Sprintf("%s (column %d)", tc.msg, tc.offset+1); err.Error() != want {
-			t.Errorf("%s: %q, want %q", tc.src, err.Error(), want)
+		if err.Error() != tc.want {
+			t.Errorf("%q: %q, want %q", tc.src, err.Error(), tc.want)
 		}
 	}
 }

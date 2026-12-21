@@ -1,0 +1,8 @@
+version: 1
+name: demo
+stages:
+  - id: a
+    type: deterministic
+    run: |
+      echo ${{ 1 +
+        2 + }}
