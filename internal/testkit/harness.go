@@ -53,6 +53,8 @@ func ModuleRoot(t testing.TB) string {
 }
 
 // Rail builds the rail binary once per test process and returns its path.
+// It also opens rail's and the helpers' source files, so go test's cache
+// knows the test result depends on them.
 // The binaries go into a rail-bin-* directory under $TMPDIR, which Main
 // removes once the tests have finished: a package that uses the harness
 // must call Main from its TestMain, or that directory is left behind. Rail
@@ -71,18 +73,21 @@ func rail(t testing.TB, mainCalled bool) string {
 	}
 	root := ModuleRoot(t)
 	buildOnce.Do(func() {
+		if buildErr = trackBuildInputs(root); buildErr != nil {
+			return
+		}
 		binDir, buildErr = os.MkdirTemp("", "rail-bin-")
 		if buildErr != nil {
 			return
 		}
-		cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "rail"), "./cmd/rail")
+		cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "rail"), railPackage)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
 			return
 		}
 		// Every helper under internal/testkit/cmd, under its real name.
-		cmd = exec.Command("go", "build", "-o", filepath.Join(binDir, "helpers")+string(filepath.Separator), "./internal/testkit/cmd/...")
+		cmd = exec.Command("go", "build", "-o", filepath.Join(binDir, "helpers")+string(filepath.Separator), helperPackages)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build helpers: %v\n%s", err, out)
