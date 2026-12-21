@@ -1,4 +1,6 @@
-// Package runner holds the port the stage runners use to start subprocesses.
+// Package runner holds what the stage runners share: the port they use to
+// start subprocesses, running one attempt, the envelope schema and its checks,
+// and the helpers that turn a process result into a stage result.
 package runner
 
 import (
