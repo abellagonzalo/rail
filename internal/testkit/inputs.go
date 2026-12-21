@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // The packages Rail builds: rail and every helper of spec §11.3.
@@ -18,10 +19,10 @@ const (
 )
 
 // buildInputs returns, as absolute paths, what building railPackage and
-// helperPackages reads from the module at root: go.mod, go.sum, and the
-// directory, source files and embedded files of every package of this
-// module they depend on. Packages from other modules are left out; go.sum
-// pins them.
+// helperPackages reads from the module at root: go.mod, go.sum, the
+// helpers' parent directory, and the directory, source files and embedded
+// files of every package of this module they depend on. Packages from
+// other modules are left out; go.sum pins them.
 func buildInputs(root string) ([]string, error) {
 	args := append([]string{"list", "-deps", "-json=Dir,Module,GoFiles,CgoFiles,EmbedFiles"}, railPackage, helperPackages)
 	cmd := exec.Command("go", args...)
@@ -30,7 +31,13 @@ func buildInputs(root string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("go list: %v", errText(err))
 	}
-	inputs := []string{filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum")}
+	inputs := []string{
+		filepath.Join(root, "go.mod"),
+		filepath.Join(root, "go.sum"),
+		// The helpers' parent holds no package, so go list never names it,
+		// but a helper added or removed there changes what is built.
+		filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(helperPackages, "/..."))),
+	}
 	seen := map[string]bool{}
 	add := func(p string) {
 		if !seen[p] {

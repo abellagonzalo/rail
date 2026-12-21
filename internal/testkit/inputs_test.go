@@ -19,6 +19,7 @@ func TestBuildInputs(t *testing.T) {
 		"go.mod",
 		"go.sum",
 		"cmd/rail",
+		"internal/testkit/cmd",
 		"cmd/rail/main.go",
 		"internal/runner/agent",
 		"internal/runner/agent/agent.go",
