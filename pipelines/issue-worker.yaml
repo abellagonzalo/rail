@@ -320,9 +320,6 @@ finally:
       env:
         REPO: "${{ inputs.repo }}"
       run: ./scripts/rail/prune-merged-branches "$REPO"
-    - id: update_main
-      type: deterministic
-      run: ./scripts/rail/update-main
     - id: summary
       type: deterministic
       env:
@@ -334,4 +331,19 @@ finally:
         # break is stop_if_empty's "Queue empty".
         MESSAGE: '${{ "process_queue" in stages ? (stages.process_queue.output.exit == "break" && stages.process_queue.message != "Queue empty" ? stages.process_queue.message : run.message) : run.message }}'
         LABEL: "${{ inputs.label }}"
-      run: ./scripts/rail/notify "$(./scripts/rail/summarize-results "$RESULTS" "$STATUS" "$MESSAGE" "$LABEL")"
+      # Build the line first: a failure inside "$(...)" would not fail notify,
+      # and an empty line would be the run's only notification. On failure,
+      # say so in the log and fail the stage.
+      run: |
+        if line=$(./scripts/rail/summarize-results "$RESULTS" "$STATUS" "$MESSAGE" "$LABEL"); then
+          ./scripts/rail/notify "$line"
+        else
+          ./scripts/rail/notify "issue-worker $STATUS: cannot build the summary; see rail status for this run"
+          exit 1
+        fi
+    # Last: it fast-forwards main in this checkout, which can change the
+    # helpers that every earlier finally stage runs (#253 renamed
+    # summarize-outcomes while a run was still going).
+    - id: update_main
+      type: deterministic
+      run: ./scripts/rail/update-main

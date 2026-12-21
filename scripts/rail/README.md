@@ -45,16 +45,7 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    `rail/issue-<n>` branches whose PR has merged: those whose remote branch is
    gone, and those whose tip is the head of a merged PR, which catches the PRs
    merged earlier in the same run.
-6. Then `update-main` fast-forwards the local `main` branch of the checkout
-   the run was started from to `origin/main`, so the next run's pipeline and
-   helpers, and the human, see what this run merged. With `main` checked out
-   it runs `git merge --ff-only`, only on a clean tree; with another branch
-   checked out it moves the `main` ref alone, leaving the working tree as is.
-   Uncommitted changes, a diverged `main` or a failed fetch leave `main` as is
-   with a warning; the run never fails on it. PRs whose auto-merge is still
-   waiting on checks are not waited for. The `rail` binary is not rebuilt:
-   `go install ./cmd/rail` again to pick up changes to rail itself.
-7. `summary` appends one line to `.rail/notifications.log`:
+6. Then `summary` appends one line to `.rail/notifications.log`:
    `issue-worker <status>: <parts>`, the parts joined with `; `. They are the
    run's message, if any (a failed or aborted run, or the reason a usage limit
    stopped it), then one issue result per issue handled, in order:
@@ -66,9 +57,22 @@ place of the test fakes of spec §11.3 (same arguments and output contracts).
    its issue result with `record-result` to `.rail/results.log`, which `setup`
    empties first, so an earlier run's results never show up; a line that
    cannot be written is dropped with a warning and never fails the iteration.
-   `summarize-results` builds the line from that file. This is the only
-   notification, failed runs included: the failing stage's id and reason are
+   `summarize-results` builds the line from that file; if it cannot, the line
+   says `issue-worker <status>: cannot build the summary; see rail status for
+   this run` and the stage fails, rather than notifying an empty line. This is
+   the only notification, failed runs included: the failing stage's id and reason are
    in the run's `events.jsonl` and `state.json` (`rail status <run_id>`).
+7. Last, `update-main` fast-forwards the local `main` branch of the checkout
+   the run was started from to `origin/main`, so the next run's pipeline and
+   helpers, and the human, see what this run merged. With `main` checked out
+   it runs `git merge --ff-only`, only on a clean tree; with another branch
+   checked out it moves the `main` ref alone, leaving the working tree as is.
+   Uncommitted changes, a diverged `main` or a failed fetch leave `main` as is
+   with a warning; the run never fails on it. PRs whose auto-merge is still
+   waiting on checks are not waited for. The `rail` binary is not rebuilt:
+   `go install ./cmd/rail` again to pick up changes to rail itself. It runs
+   last because it can change the helpers the stages before it call: a PR
+   merged during the run may rename or edit them.
 
 ## Merging
 
